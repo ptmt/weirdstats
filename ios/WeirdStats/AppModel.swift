@@ -1,5 +1,63 @@
 import Foundation
 import SwiftUI
+import CryptoKit
+
+// Ordered submissions from AppModel: reads cannot overtake saves, and a logout
+// removes even writes already queued. Never store the bearer or raw GPS in clear.
+private struct LaunchCache {
+    private static let io = DispatchQueue(label: "WeirdStats.launchCache", qos: .userInitiated)
+    private let directory: URL
+    private let key: SymmetricKey
+
+    init?(base: URL, token: String, testing: Bool) {
+        guard !token.isEmpty, let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let salt = Data(base.absoluteString.utf8)
+        key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(token.utf8)),
+                                    salt: salt, info: Data("WeirdStats.v1".utf8), outputByteCount: 32)
+        let scope = key.withUnsafeBytes { SHA256.hash(data: Data($0)).map { String(format: "%02x", $0) }.joined() }
+        directory = root.appendingPathComponent(testing ? "TestSnapshots" : "LaunchSnapshots").appendingPathComponent(scope)
+    }
+
+    func read<T: Decodable>(_ type: T.Type, _ name: String) async -> T? {
+        await withCheckedContinuation { result in
+            Self.io.async {
+                do {
+                    let bytes = try Data(contentsOf: directory.appendingPathComponent(name))
+                    let box = try AES.GCM.SealedBox(combined: bytes)
+                    let data = try AES.GCM.open(box, using: key, authenticating: Data(name.utf8))
+                    result.resume(returning: try JSONDecoder().decode(T.self, from: data))
+                } catch { result.resume(returning: nil) }
+            }
+        }
+    }
+
+    func save<T: Encodable>(_ value: T, _ name: String) {
+        Self.io.async {
+            let file = directory.appendingPathComponent(name)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                let data = try JSONEncoder().encode(value)
+                let box = try AES.GCM.seal(data, using: key, authenticating: Data(name.utf8))
+                try box.combined?.write(to: file, options: [.atomic, .completeFileProtection])
+            } catch { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+
+    func purge() {
+        Self.io.sync { try? FileManager.default.removeItem(at: directory) }
+    }
+}
+
+private struct RecentSnapshot: Codable {
+    let rows: [MobileActivity]
+    let cursor: String?
+}
+
+private struct YearSnapshot: Codable {
+    let history: MobileHistory
+    let years: [Int]
+}
+
 
 struct ActivityRefreshFailure: Equatable {
     enum Operation: Equatable { case refresh, loadMore, sync }
@@ -98,6 +156,37 @@ final class AppModel: ObservableObject {
         hasSession
     }
 
+    private func cache(_ base: URL, _ token: String) -> LaunchCache? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--ui-test-token") && !args.contains("--ui-test-cache") { return nil }
+        #endif
+        return LaunchCache(base: base, token: token, testing: tokenProvider != nil)
+    }
+
+    private func purgeCache() {
+        if let base = normalizedBaseURL(), let token = accessToken { cache(base, token)?.purge() }
+    }
+
+    private func revoked(_ error: Error, _ generation: UUID) -> Bool {
+        guard generation == sessionGeneration else { return true }
+        guard case APIError.server(401, _) = error else { return false }
+        signOut()
+        errorMessage = "Your session expired. Please sign in again."
+        return true
+    }
+
+    private func refreshProfile(_ base: URL, _ token: String, _ generation: UUID) async {
+        do {
+            let profile = try await apiClient.fetchMe(baseURL: base, accessToken: token)
+            guard generation == sessionGeneration else { return }
+            athleteName = profile.athlete.name
+            cache(base, token)?.save(athleteName, "profile")
+        } catch {
+            if !revoked(error, generation), errorMessage.isEmpty { errorMessage = error.localizedDescription }
+        }
+    }
+
     func bootstrap() async {
         guard !didBootstrap else {
             return
@@ -133,8 +222,11 @@ final class AppModel: ObservableObject {
             if let grantExchange { session = try await grantExchange(baseURL, grant) }
             else { session = try await apiClient.exchangeGrant(baseURL: baseURL, grant: grant) }
             guard generation == sessionGeneration, requestID == authRequest, !Task.isCancelled else { return }
+            let previousCache = normalizedBaseURL().flatMap { base in accessToken.flatMap { cache(base, $0) } }
             if let saveToken { try saveToken(session.accessToken) }
             else { try tokenStore.save(token: session.accessToken) }
+            previousCache?.purge()
+            years = [Calendar.current.component(.year, from: Date())]
             sessionGeneration = UUID()
             historyRequest = UUID()
             isLoading = false
@@ -155,7 +247,7 @@ final class AppModel: ObservableObject {
     }
 
     func refresh() async {
-        guard !isLoading, !isEmptyUITest else { return }
+        guard isSignedIn, !isLoading, !isEmptyUITest else { return }
         guard let baseURL = normalizedBaseURL(), let token = accessToken else {
             athleteName = ""
             activities = []
@@ -167,17 +259,24 @@ final class AppModel: ObservableObject {
         defer { if generation == sessionGeneration { isLoading = false } }
         errorMessage = ""
 
+        let disk = cache(baseURL, token)
+        if activities.isEmpty, let disk {
+            let saved = await disk.read(RecentSnapshot.self, "recent")
+            let name = await disk.read(String.self, "profile")
+            guard generation == sessionGeneration else { return }
+            if let saved { activities = saved.rows; nextCursor = saved.cursor }
+            if let name { athleteName = name }
+        }
+        async let profile: Void = refreshProfile(baseURL, token, generation)
         do {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-test-offline-after-load"), !activities.isEmpty {
                 throw URLError(.notConnectedToInternet)
             }
             #endif
-            async let me = apiClient.fetchMe(baseURL: baseURL, accessToken: token)
-            async let recent = apiClient.fetchActivities(baseURL: baseURL, accessToken: token, limit: 20)
-            let (profile, feed) = try await (me, recent)
+            let feed = try await apiClient.fetchActivities(baseURL: baseURL, accessToken: token, limit: 20)
             guard generation == sessionGeneration else { return }
-            athleteName = profile.athlete.name
+            disk?.save(RecentSnapshot(rows: feed.activities, cursor: feed.nextCursor), "recent")
             activities = feed.activities
             syncStatus = feed.sync
             nextCursor = feed.nextCursor
@@ -188,13 +287,9 @@ final class AppModel: ObservableObject {
             if activityFailure?.operation != .sync {
                 activityFailure = ActivityRefreshFailure(error: error, operation: .refresh)
             }
-            if case APIError.server(401, _) = error {
-                signOut()
-                errorMessage = "Your session expired. Please sign in again."
-            }
+            _ = revoked(error, generation)
         }
-
-        isLoading = false
+        await profile
     }
 
     func syncWithStrava() async {
@@ -220,13 +315,14 @@ final class AppModel: ObservableObject {
                 }
             }
         } catch {
-            guard generation == sessionGeneration else { return }
+            guard !revoked(error, generation) else { return }
             errorMessage = error.localizedDescription
             activityFailure = ActivityRefreshFailure(error: error, operation: .sync)
         }
     }
 
     func signOut() {
+        purgeCache()
         syncPoll?.cancel()
         syncPoll = nil
         isSyncing = false
@@ -253,14 +349,22 @@ final class AppModel: ObservableObject {
     }
 
     func loadHistory(year: Int) async {
-        guard !isEmptyUITest, let baseURL = normalizedBaseURL(), let token = accessToken else { return }
+        guard isSignedIn, !isEmptyUITest, let baseURL = normalizedBaseURL(), let token = accessToken else { return }
         guard !isLoadingHistory || loadingHistoryYear != year else { return }
         let requestID = UUID()
         historyRequest = requestID
         loadingHistoryYear = year
         isLoadingHistory = true
         historyError = ""
-        if history?.year != year { history = nil }
+        let generation = sessionGeneration
+        let disk = cache(baseURL, token)
+        let key = "year-\(year)"
+        if history?.year != year {
+            history = nil
+            let saved = await disk?.read(YearSnapshot.self, key)
+            guard historyRequest == requestID else { return }
+            if let saved, saved.history.year == year { history = saved.history; years = saved.years }
+        }
         defer {
             if historyRequest == requestID {
                 isLoadingHistory = false
@@ -270,14 +374,15 @@ final class AppModel: ObservableObject {
         do {
             let feed = try await apiClient.fetchActivities(baseURL: baseURL, accessToken: token, limit: 1, year: year)
             guard historyRequest == requestID, isSignedIn else { return }
-            guard let value = feed.history else {
+            guard let value = feed.history, value.year == year else {
                 historyError = "This server does not provide activity history yet. Update the backend to view your year."
                 return
             }
             history = value
             years = Array(Set((feed.years ?? []) + [year, Calendar.current.component(.year, from: Date())])).sorted(by: >)
+            disk?.save(YearSnapshot(history: value, years: years), key)
         } catch {
-            guard historyRequest == requestID else { return }
+            guard !revoked(error, generation), historyRequest == requestID else { return }
             historyError = error.localizedDescription
         }
     }
@@ -298,7 +403,7 @@ final class AppModel: ObservableObject {
             syncStatus = feed.sync
             if activityFailure?.operation == .loadMore { activityFailure = nil }
         } catch {
-            if generation == sessionGeneration {
+            if !revoked(error, generation) {
                 errorMessage = error.localizedDescription
                 if activityFailure?.operation != .sync { activityFailure = ActivityRefreshFailure(error: error, operation: .loadMore) }
             }
@@ -322,14 +427,16 @@ final class AppModel: ObservableObject {
             let status = try await apiClient.retryActivities(baseURL: baseURL, accessToken: token)
             guard generation == sessionGeneration else { return }
             syncStatus = status
-        } catch { if generation == sessionGeneration { errorMessage = error.localizedDescription } }
+        } catch { if !revoked(error, generation) { errorMessage = error.localizedDescription } }
     }
 
     var detailSessionID: UUID { sessionGeneration }
     func fetchDetail(id: Int64) async throws -> MobileActivityDetail {
         guard isSignedIn, let baseURL = normalizedBaseURL(), let token = accessToken else { throw APIError.server(401, "Sign in to view this activity.") }
         let generation = sessionGeneration
-        let result = try await apiClient.fetchActivityDetail(baseURL: baseURL, accessToken: token, id: id)
+        let result: MobileActivityDetail
+        do { result = try await apiClient.fetchActivityDetail(baseURL: baseURL, accessToken: token, id: id) }
+        catch { _ = revoked(error, generation); throw error }
         guard generation == sessionGeneration, isSignedIn, !Task.isCancelled else { throw CancellationError() }
         return result
     }

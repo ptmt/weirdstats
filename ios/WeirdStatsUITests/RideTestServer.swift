@@ -10,6 +10,8 @@ final class RideTestServer {
     private final class State {
         let lock = NSLock()
         var delay: TimeInterval = 0
+        var feedIDs = [42, 43]
+        var heldReplies: [() -> Void]?
         var requests: [String] = []
         var connections: [NWConnection] = []
     }
@@ -20,6 +22,18 @@ final class RideTestServer {
     func delayResponses(_ seconds: TimeInterval) {
         state.lock.lock(); defer { state.lock.unlock() }
         state.delay = seconds
+    }
+    func holdResponses(withFeedIDs ids: [Int]) {
+        state.lock.lock(); defer { state.lock.unlock() }
+        state.feedIDs = ids
+        state.heldReplies = []
+    }
+    func releaseResponses() {
+        state.lock.lock()
+        let replies = state.heldReplies ?? []
+        state.heldReplies = nil
+        state.lock.unlock()
+        replies.forEach { $0() }
     }
     init() throws {
         listener = try NWListener(using: .tcp, on: .any)
@@ -32,12 +46,20 @@ final class RideTestServer {
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
                 let path = String(data: data ?? Data(), encoding: .utf8)?.components(separatedBy: " ").dropFirst().first ?? ""
-                let body = Self.body(path: path)
+                state.lock.lock()
+                let feedIDs = state.feedIDs
+                state.lock.unlock()
+                let body = Self.body(path: path, feedIDs: feedIDs)
                 let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
                 let reply = { connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() }) }
                 state.lock.lock()
                 state.requests.append(String(data: data ?? Data(), encoding: .utf8)?.components(separatedBy: "\r\n").first ?? "")
                 let delay = state.delay
+                if state.heldReplies != nil {
+                    state.heldReplies?.append(reply)
+                    state.lock.unlock()
+                    return
+                }
                 state.lock.unlock()
                 DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: reply)
             }
@@ -58,7 +80,7 @@ final class RideTestServer {
         let route = id == 42 ? [["lat": 52.5, "lon": 13.4], ["lat": 52.51, "lon": 13.41]] : []
         return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": "2025-01-02T12:00:00Z", "distance": "1 km", "duration": "5m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": route]]]
     }
-    static func body(path: String) -> String {
+    static func body(path: String, feedIDs: [Int] = [42, 43]) -> String {
         let object: [String: Any]
         if path == "/api/mobile/me" {
             object = ["user_id": 1, "connected": true, "athlete": ["id": 1, "name": "UI test account"], "activities_url": "/api/mobile/activities"]
@@ -81,7 +103,7 @@ final class RideTestServer {
             }
             object = ["activities": [], "years": [2025, 2024],
                       "history": ["Year": year, "TotalEffort": year == 2024 ? 4.0 : 3.0, "Days": days]]
-        } else { object = ["activities": [activity(42), activity(43)]] }
+        } else { object = ["activities": feedIDs.map(activity)] }
         return String(data: try! JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
     }
 }

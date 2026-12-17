@@ -1,6 +1,30 @@
 import XCTest
 
 final class NavigationTests: XCTestCase {
+    func testColdRestartShowsCachedActivityBeforeRefreshCompletes() throws {
+        let server = try RideTestServer()
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-server", server.url, "--ui-test-token", "synthetic-\(UUID().uuidString)", "--ui-test-cache"]
+        app.launch()
+        app.tabBars.buttons["Activities"].tap()
+        let cached = app.buttons["activity-card-42"]
+        XCTAssertTrue(cached.waitForExistence(timeout: 8))
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+
+        let initialCount = server.requests.count
+        server.holdResponses(withFeedIDs: [44])
+        app.launch()
+        waitForRequests(initialCount + 2, server)
+        XCTAssertTrue(server.requests.dropFirst(initialCount).contains { $0.hasPrefix("GET /api/mobile/activities") })
+        XCTAssertTrue(cached.waitForExistence(timeout: 5) && cached.isHittable,
+                      "The saved ride must be visible while all restart responses are held")
+        save(app, "cold-restart-refresh-pending")
+        server.releaseResponses()
+        XCTAssertTrue(app.buttons["activity-card-44"].waitForExistence(timeout: 8))
+        XCTAssertFalse(cached.exists)
+    }
+
     func testMainScreensDoNotShowStandaloneRefreshControls() throws {
         let server = try RideTestServer()
         let app = XCUIApplication()

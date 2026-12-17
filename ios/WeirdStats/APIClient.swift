@@ -89,7 +89,7 @@ struct MobileSyncError: Decodable, Identifiable {
     }
 }
 
-struct MobileActivity: Decodable, Identifiable {
+struct MobileActivity: Codable, Identifiable {
     let route: [RoutePoint]?
     let routeStatus: String?
     let facts: [MobileFact]?
