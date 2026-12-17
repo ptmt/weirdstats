@@ -83,6 +83,8 @@ xcodebuild -project ios/WeirdStats.xcodeproj -scheme WeirdStats \
   CODE_SIGN_IDENTITY='Apple Distribution' PROVISIONING_PROFILE_SPECIFIER="$profile_uuid" \
   CURRENT_PROJECT_VERSION="$build_number" "$@" archive
 
+python3 ios/scripts/check_archive_sdk.py "$archive_path"
+
 xcodebuild -exportArchive -archivePath "$archive_path" \
   -exportOptionsPlist "$signing_dir/ExportOptions.plist" \
   -exportPath "$RUNNER_TEMP/weirdstats-export" \

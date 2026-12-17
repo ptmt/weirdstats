@@ -34,8 +34,9 @@ open ios/WeirdStats.xcodeproj
 
 ## CI and TestFlight
 
-The [iOS workflow](../.github/workflows/ios.yml) uses GitHub's `macos-26` runner
-with Xcode 26.3 and regenerates the project from `project.yml` on every run.
+The [iOS workflow](../.github/workflows/ios.yml) uses GitHub's `xcode-27` runner
+with Xcode 27.2 and regenerates the project from `project.yml` on every run.
+Both archives must use the iOS 27+ device SDK and retain the iOS 17.0 minimum.
 It uses native `xcodebuild` signing and upload; Fastlane is not required.
 
 | Trigger | Result |

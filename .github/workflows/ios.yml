@@ -23,12 +23,12 @@ permissions:
   contents: read
 
 env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   build:
     name: Build iOS
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate --spec ios/project.yml
           xcodebuild -version
       - name: Check distribution configuration
@@ -53,6 +53,7 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/WeirdStats.xcarchive" \
             CODE_SIGNING_ALLOWED=NO archive
+          python3 ios/scripts/check_archive_sdk.py "$RUNNER_TEMP/WeirdStats.xcarchive"
 
   testflight:
     name: Upload to TestFlight
@@ -60,7 +61,7 @@ jobs:
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ios/v')) ||
       (github.event_name == 'workflow_dispatch' && inputs.publish)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     environment: testflight
     concurrency:
@@ -72,7 +73,7 @@ jobs:
           persist-credentials: false
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate --spec ios/project.yml
       - name: Sign, archive, and upload
         env:
