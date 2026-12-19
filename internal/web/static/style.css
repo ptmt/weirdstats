@@ -2181,3 +2181,311 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
 @media (max-width: 720px) {
   .logo { width: 128px; height: 34px; }
 }
+
+/* ------------------------------------------------------------------------
+   Noir activity feed
+   Black and white, like a festival print: serif titles, monospaced credits,
+   hairlines and greyscale maps. Colour appears only as a grade for an unusual
+   discovery on the route. Mirrors ios/WeirdStats/Noir.swift. Scoped to the
+   feed for now; the rest of the site keeps its current look.
+   ------------------------------------------------------------------------ */
+.activity-feed.noir {
+  --noir-paper: #f3f1ec;
+  --noir-raised: #fbfaf6;
+  --noir-ink: #0f0f0f;
+  --noir-ink-soft: rgba(15, 15, 15, 0.58);
+  --noir-ink-faint: rgba(15, 15, 15, 0.32);
+  --noir-hairline: rgba(15, 15, 15, 0.16);
+  --noir-serif: ui-serif, "New York", "Iowan Old Style", "Source Serif Pro", Georgia, serif;
+  --noir-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --noir-tiles: grayscale(1) contrast(1.25) brightness(1.05);
+  --noir-tiles-opacity: 0.42;
+  gap: 0 40px;
+}
+
+[data-theme="dark"] .activity-feed.noir {
+  --noir-paper: #090909;
+  --noir-raised: #131313;
+  --noir-ink: #efefef;
+  --noir-ink-soft: rgba(239, 239, 239, 0.58);
+  --noir-ink-faint: rgba(239, 239, 239, 0.32);
+  --noir-hairline: rgba(239, 239, 239, 0.16);
+  --noir-tiles: grayscale(1) invert(1) contrast(1.35) brightness(0.85);
+  --noir-tiles-opacity: 0.55;
+}
+
+/* Grades: three stops each; --grade-mid colours glows and fallbacks. */
+.activity-feed.noir .grade-tobacco { --grade: linear-gradient(90deg, #F2B33D, #B8322A, #3A0D2E); --grade-mid: #B8322A }
+.activity-feed.noir .grade-lagoon { --grade: linear-gradient(90deg, #7CF5E0, #3E7BFA, #8B2CF5); --grade-mid: #3E7BFA }
+.activity-feed.noir .grade-pulse { --grade: linear-gradient(90deg, #FF2E63, #FF7AC6, #6A00F4); --grade-mid: #FF2E63 }
+.activity-feed.noir .grade-velocity { --grade: linear-gradient(90deg, #D7FF3A, #2EF2B0, #00A3FF); --grade-mid: #2EF2B0 }
+.activity-feed.noir .grade-brake { --grade: linear-gradient(90deg, #5B2BFF, #FF4F7B, #FFB36B); --grade-mid: #FF4F7B }
+
+.activity-feed.noir .activity-card {
+  gap: 14px;
+  padding: 28px 0 22px;
+  background: transparent;
+  border: 0;
+  border-top: 0.5px solid var(--noir-hairline);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--noir-ink);
+}
+
+.activity-feed.noir .activity-card::before {
+  display: none;
+}
+
+.activity-feed.noir .activity-card:hover {
+  border-color: var(--noir-hairline);
+}
+
+.activity-feed.noir .activity-card.is-hidden {
+  opacity: 0.55;
+}
+
+/* The still comes first, then the credits. */
+.activity-feed.noir .activity-media {
+  order: -1;
+  position: relative;
+  gap: 0;
+}
+
+.activity-feed.noir .activity-media > * {
+  height: auto;
+  aspect-ratio: 1.85 / 1;
+  border-radius: 0;
+  background: var(--noir-raised);
+}
+
+.activity-feed.noir .activity-photo img {
+  filter: grayscale(1) contrast(1.1);
+}
+
+.activity-feed.noir .activity-mini-map {
+  border: 0.5px solid var(--noir-hairline);
+  background: var(--noir-raised);
+}
+
+.activity-feed.noir .activity-mini-map .leaflet-tile-pane {
+  filter: var(--noir-tiles);
+  opacity: var(--noir-tiles-opacity);
+}
+
+.activity-feed.noir .activity-mini-map .leaflet-control-attribution {
+  background: transparent;
+  color: var(--noir-ink-faint);
+  font-family: var(--noir-mono);
+  font-size: 8px;
+}
+
+.activity-feed.noir .activity-mini-map .leaflet-control-attribution a {
+  color: inherit;
+}
+
+/* Film grain over the still. */
+.activity-feed.noir .activity-media::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  pointer-events: none;
+  opacity: 0.12;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* The anomaly underline: a 2px grade along the bottom of the frame. */
+.activity-feed.noir .has-anomaly .activity-media::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 501;
+  background: var(--grade);
+}
+
+.activity-feed.noir .noir-route-halo { stroke: var(--noir-paper); stroke-opacity: 0.9; fill: none; }
+.activity-feed.noir .noir-route { stroke: var(--noir-ink); fill: none; }
+.activity-feed.noir .noir-start { stroke: var(--noir-paper); fill: var(--noir-ink); }
+.activity-feed.noir .noir-finish {
+  border: 1.5px solid var(--noir-ink);
+  background: var(--noir-paper);
+}
+.activity-feed.noir .noir-anomaly { fill: none; }
+.activity-feed.noir .noir-anomaly-bloom { stroke: var(--grade-mid); fill: var(--grade-mid); opacity: 0.6; }
+.activity-feed.noir .noir-anomaly-dot { stroke: var(--noir-paper); }
+
+/* Credits */
+.activity-feed.noir .activity-type,
+.activity-feed.noir .activity-meta,
+.activity-feed.noir .metric-label,
+.activity-feed.noir .metric-unit,
+.activity-feed.noir .activity-card-footer,
+.activity-feed.noir .pill,
+.activity-feed.noir .anomaly-tag {
+  font-family: var(--noir-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--noir-ink-soft);
+}
+
+.activity-feed.noir .activity-meta::before {
+  content: "·";
+  margin-right: 2px;
+}
+
+.activity-feed.noir .activity-visibility {
+  color: var(--noir-ink-soft);
+}
+
+.activity-feed.noir .activity-name {
+  font-family: var(--noir-serif);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--noir-ink);
+}
+
+.activity-feed.noir .activity-name:hover {
+  color: var(--noir-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 0.5px;
+  text-underline-offset: 4px;
+}
+
+.activity-feed.noir .activity-menu-btn {
+  background: transparent;
+  color: var(--noir-ink-soft);
+  border-radius: 0;
+}
+
+.activity-feed.noir .activity-menu-btn:hover {
+  color: var(--noir-ink);
+  background: transparent;
+}
+
+.activity-feed.noir .anomaly-tag {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: -4px 0 0;
+}
+
+.activity-feed.noir .anomaly-diamond {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  transform: rotate(45deg);
+  background: var(--grade);
+}
+
+/* Colour lives in the diamond and on the map; the words stay legible ink. */
+.activity-feed.noir .anomaly-title {
+  color: var(--noir-ink);
+}
+
+.activity-feed.noir .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Figures */
+.activity-feed.noir .activity-metrics {
+  gap: 20px;
+}
+
+.activity-feed.noir .metric {
+  gap: 4px;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.activity-feed.noir .metric-number {
+  font-family: var(--noir-serif);
+  font-size: 26px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  color: var(--noir-ink);
+}
+
+.activity-feed.noir .metric + .metric .metric-number {
+  color: var(--noir-ink-soft);
+}
+
+.activity-feed.noir .metric-unit {
+  font-size: 9.5px;
+}
+
+.activity-feed.noir .activity-description {
+  font-family: var(--noir-serif);
+  font-size: 14px;
+  color: var(--noir-ink-soft);
+}
+
+.activity-feed.noir .activity-card-footer {
+  border-top: 0.5px solid var(--noir-hairline);
+}
+
+.activity-feed.noir .activity-details-link,
+.activity-feed.noir .activity-automation-link {
+  color: var(--noir-ink);
+  font-weight: 500;
+}
+
+.activity-feed.noir .activity-extra summary {
+  color: var(--noir-ink-soft);
+  text-transform: uppercase;
+}
+
+.activity-feed.noir .activity-substats {
+  color: var(--noir-ink-soft);
+}
+
+.activity-feed.noir .activity-substats strong {
+  color: var(--noir-ink);
+}
+
+.activity-feed.noir .pill {
+  background: transparent;
+  border: 0.5px solid var(--noir-hairline);
+  border-radius: 0;
+}
+
+.activity-feed.noir .activity-card a:focus-visible,
+.activity-feed.noir .activity-card button:focus-visible,
+.activity-feed.noir .activity-card summary:focus-visible {
+  outline-color: var(--noir-ink);
+}
+
+.activity-feed.noir + .feed-pagination .btn,
+.activity-feed.noir ~ .feed-pagination .btn {
+  font-family: var(--noir-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-radius: 0;
+}
+
+@media (max-width: 720px) {
+  .activity-feed.noir .activity-card {
+    padding: 22px 0 18px;
+  }
+
+  .activity-feed.noir .activity-name {
+    font-size: 21px;
+  }
+
+  .activity-feed.noir .metric-number {
+    font-size: 22px;
+  }
+}

@@ -136,6 +136,10 @@ func (s *Server) Activities(w http.ResponseWriter, r *http.Request) {
 			PhotoURL:          activity.PhotoURL,
 		}
 		enrichActivityView(&view, activity.Activity)
+		// The description-derived count can lag behind stored facts, so read them directly.
+		if raw, _, err := s.store.GetActivityDetectedFacts(r.Context(), activity.ID); err == nil {
+			view.Anomaly = feedAnomalyFromJSON(raw)
+		}
 		routePoints := routePointsByActivity[activity.ID]
 		if len(routePoints) > 1 {
 			previewPoints := make([]routePreviewPoint, 0, len(routePoints))

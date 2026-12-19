@@ -98,6 +98,7 @@ type ActivityView struct {
 	RouteEndX         float64
 	RouteEndY         float64
 	RoutePreviewJSON  template.JS
+	Anomaly           *FeedAnomaly
 }
 
 type StopView struct {

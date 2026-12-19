@@ -155,10 +155,10 @@ final class MapStillCache {
             options.mapType = .mutedStandard
             options.pointOfInterestFilter = .excludingAll
             options.showsBuildings = false
-            options.traitCollection = UITraitCollection(traitsFrom: [
-                UITraitCollection(userInterfaceStyle: dark ? .dark : .light),
-                UITraitCollection(displayScale: scale),
-            ])
+            options.traitCollection = UITraitCollection { traits in
+                traits.userInterfaceStyle = dark ? .dark : .light
+                traits.displayScale = scale
+            }
             return try? await MKMapSnapshotter(options: options).start().image
         }
         inFlight[key] = task
@@ -277,7 +277,7 @@ struct AnomalyTag: View {
         HStack(spacing: 8) {
             Rectangle().fill(grade.diagonal).frame(width: 7, height: 7).rotationEffect(.degrees(45))
             Text(title.uppercased()).font(Noir.caption).tracking(1.6)
-                .foregroundStyle(grade.gradient)
+                .foregroundStyle(Noir.ink)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Unusual: \(title)")

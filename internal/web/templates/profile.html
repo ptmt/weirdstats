@@ -65,9 +65,9 @@
   {{end}}
 
   {{if .Activities}}
-    <section class="stats-grid activity-feed{{if .Contributions}} has-contrib{{end}}">
+    <section class="stats-grid activity-feed noir{{if .Contributions}} has-contrib{{end}}">
       {{range .Activities}}
-        <article class="card activity-card{{if .IsHidden}} is-hidden{{end}}">
+        <article class="card activity-card{{if .IsHidden}} is-hidden{{end}}{{with .Anomaly}} has-anomaly grade-{{.Grade}}{{end}}">
           <div class="activity-header">
               <div class="activity-header-main">
                 <div class="activity-badges">
@@ -152,6 +152,7 @@
               </div>
             </div>
           </div>
+          {{with .Anomaly}}<p class="anomaly-tag grade-{{.Grade}}"><span class="anomaly-diamond" aria-hidden="true"></span><span class="visually-hidden">Unusual: </span><span class="anomaly-title">{{.Title}}</span></p>{{end}}
           <dl class="activity-metrics">
             {{if .DistanceUnit}}
             <div class="metric">
@@ -179,7 +180,7 @@
           {{if or .HasRoutePreview .PhotoURL}}
           <div class="activity-media{{if .HasRoutePreview}} has-route{{end}}">
             {{if .HasRoutePreview}}
-            <div class="activity-mini-map" data-route-points='{{.RoutePreviewJSON}}' role="img" aria-label="Route preview for {{.Name}}"></div>
+            <div class="activity-mini-map" data-route-points='{{.RoutePreviewJSON}}'{{with .Anomaly}} data-grade="{{.Grade}}" data-anomaly-path='{{.PathJSON}}' data-anomaly-points='{{.PointsJSON}}'{{end}} role="img" aria-label="Route preview for {{.Name}}"></div>
             {{end}}
             {{if .PhotoURL}}
             <a href="/activity/{{.ID}}" class="activity-photo" aria-label="View {{.Name}}">
@@ -237,6 +238,50 @@
   <link rel="stylesheet" href="/static/leaflet/leaflet.css" />
   <script src="/static/leaflet/leaflet.js"></script>
   <script>
+    // Colour grades for unusual discoveries; the only colour in the feed.
+    // Keep in sync with ios/WeirdStats/Noir.swift.
+    function ensureNoirGrades() {
+      if (document.getElementById('noir-grades')) return;
+      const grades = {
+        tobacco: ['#F2B33D', '#B8322A', '#3A0D2E'],
+        lagoon: ['#7CF5E0', '#3E7BFA', '#8B2CF5'],
+        pulse: ['#FF2E63', '#FF7AC6', '#6A00F4'],
+        velocity: ['#D7FF3A', '#2EF2B0', '#00A3FF'],
+        brake: ['#5B2BFF', '#FF4F7B', '#FFB36B']
+      };
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('id', 'noir-grades');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.style.position = 'absolute';
+      const defs = document.createElementNS(ns, 'defs');
+      Object.entries(grades).forEach(([name, stops]) => {
+        const gradient = document.createElementNS(ns, 'linearGradient');
+        gradient.setAttribute('id', 'noir-grade-' + name);
+        gradient.setAttribute('x1', '0'); gradient.setAttribute('y1', '0');
+        gradient.setAttribute('x2', '1'); gradient.setAttribute('y2', '1');
+        stops.forEach((color, index) => {
+          const stop = document.createElementNS(ns, 'stop');
+          stop.setAttribute('offset', String(index / (stops.length - 1)));
+          stop.setAttribute('stop-color', color);
+          gradient.appendChild(stop);
+        });
+        defs.appendChild(gradient);
+      });
+      const blur = document.createElementNS(ns, 'filter');
+      blur.setAttribute('id', 'noir-bloom');
+      blur.setAttribute('x', '-50%'); blur.setAttribute('y', '-50%');
+      blur.setAttribute('width', '200%'); blur.setAttribute('height', '200%');
+      const gaussian = document.createElementNS(ns, 'feGaussianBlur');
+      gaussian.setAttribute('stdDeviation', '5');
+      blur.appendChild(gaussian);
+      defs.appendChild(blur);
+      svg.appendChild(defs);
+      document.body.appendChild(svg);
+    }
+
     (function() {
       const pointsToMap = document.querySelectorAll('.activity-mini-map[data-route-points]');
       const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -281,27 +326,46 @@
         if (coords.length < 2) {
           return;
         }
-        const polyline = L.polyline(coords, {
-          color: '#fc4c02',
-          weight: 3,
-          opacity: 0.95
-        }).addTo(map);
-        if (coords.length > 0) {
-          map.fitBounds(polyline.getBounds(), { padding: [16, 16], maxZoom: 14, animate: false });
-        }
+        // Route in ink over greyscale tiles (tiles are filtered in CSS; overlays keep their colour).
+        L.polyline(coords, { className: 'noir-route-halo', weight: 6, opacity: 1, interactive: false }).addTo(map);
+        const polyline = L.polyline(coords, { className: 'noir-route', weight: 2, opacity: 1, interactive: false }).addTo(map);
+        map.fitBounds(polyline.getBounds(), { padding: [20, 20], maxZoom: 14, animate: false });
 
-        L.circleMarker(coords[0], {
-          radius: 4,
-          color: '#1b8554',
-          fillColor: '#1b8554',
-          fillOpacity: 1
+        L.circleMarker(coords[0], { className: 'noir-start', radius: 3.5, weight: 1.5, fillOpacity: 1, interactive: false }).addTo(map);
+        L.marker(coords[coords.length - 1], {
+          interactive: false,
+          keyboard: false,
+          icon: L.divIcon({ className: 'noir-finish', iconSize: [8, 8] })
         }).addTo(map);
-        L.circleMarker(coords[coords.length - 1], {
-          radius: 4,
-          color: '#242428',
-          fillColor: '#242428',
-          fillOpacity: 1
-        }).addTo(map);
+
+        const grade = el.getAttribute('data-grade');
+        if (grade) {
+          ensureNoirGrades();
+          const toLatLngs = (attr) => {
+            try {
+              return (JSON.parse(el.getAttribute(attr) || '[]') || [])
+                .map((p) => [Number(p.lat), Number(p.lon)])
+                .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+            } catch (err) {
+              return [];
+            }
+          };
+          const gradeURL = 'url(#noir-grade-' + grade + ')';
+          const bloom = (layer) => {
+            const node = layer.getElement && layer.getElement();
+            if (node) node.setAttribute('filter', 'url(#noir-bloom)');
+            return layer;
+          };
+          const path = toLatLngs('data-anomaly-path');
+          if (path.length > 1) {
+            bloom(L.polyline(path, { className: 'noir-anomaly-bloom grade-' + grade, weight: 10, interactive: false }).addTo(map));
+            L.polyline(path, { className: 'noir-anomaly', color: gradeURL, weight: 3.5, opacity: 1, interactive: false }).addTo(map);
+          }
+          toLatLngs('data-anomaly-points').forEach((p) => {
+            bloom(L.circleMarker(p, { className: 'noir-anomaly-bloom grade-' + grade, radius: 11, stroke: false, fillOpacity: 1, interactive: false }).addTo(map));
+            L.circleMarker(p, { className: 'noir-anomaly-dot', fillColor: gradeURL, radius: 4, weight: 1.5, fillOpacity: 1, interactive: false }).addTo(map);
+          });
+        }
 
         new ResizeObserver(() => {
           map.invalidateSize({ pan: false });

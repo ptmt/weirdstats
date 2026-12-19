@@ -397,8 +397,7 @@ private struct FactRow: View {
                     Text(fact.title).font(Noir.title(.headline)).foregroundStyle(Noir.ink)
                     Spacer()
                     if let badge = fact.badgeLabel {
-                        if let grade { Text(badge.uppercased()).font(Noir.caption).tracking(1.2).foregroundStyle(grade.gradient) }
-                        else { Slate(badge) }
+                        Slate(badge, color: grade == nil ? Noir.inkSoft : Noir.ink)
                     }
                 }
                 Text(fact.summary).font(Noir.body).foregroundStyle(Noir.ink.opacity(0.85))
