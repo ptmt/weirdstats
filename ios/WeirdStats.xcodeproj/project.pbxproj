@@ -23,6 +23,7 @@
 		9B3E91CE08AA21C5ED7B86DE /* NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D4B9AFAB8A544813A99BDD /* NavigationTests.swift */; };
 		ACC6176C5CE9CEAF91D733DF /* DetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C3B8FD04F753EA0CC58E26 /* DetailTests.swift */; };
 		B49638D811BE9B8CC7FE1016 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 50F253A82674780B0FC041FD /* PrivacyInfo.xcprivacy */; };
+		C081D487E827C678BF866C0B /* Noir.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACE2E6160A733ED48C9120E1 /* Noir.swift */; };
 		C93740CF730E37DAF7A3B465 /* ActivityDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DB2CE5C481A99F02B1544ED /* ActivityDetail.swift */; };
 		C981372B90E36F608250F984 /* ActivityData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A6A037A201ED839D47B9D1 /* ActivityData.swift */; };
 		D5AD5A25D5B0FDCFF602172C /* WeirdStatsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 004409E3A4C1CADA776F8A15 /* WeirdStatsApp.swift */; };
@@ -66,6 +67,7 @@
 		9719DC6FB543774A4D3C5EAD /* WeirdStatsTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WeirdStatsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A115B5E1526844EF22CB826A /* DetailProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailProtocol.swift; sourceTree = "<group>"; };
 		A148120F32A48E095AE5A2AC /* AuthSessionBroker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthSessionBroker.swift; sourceTree = "<group>"; };
+		ACE2E6160A733ED48C9120E1 /* Noir.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Noir.swift; sourceTree = "<group>"; };
 		BF1B99D3594C9572BFEE35BE /* ActivityDetailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityDetailModel.swift; sourceTree = "<group>"; };
 		C34B77A3BA0E21D9A3AB99AC /* ActivityDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityDetailView.swift; sourceTree = "<group>"; };
 		CBE8FC88B79E3568BC120D2A /* WeirdStatsUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WeirdStatsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -110,6 +112,7 @@
 				F17C19AD589121BF86B37C05 /* ContentView.swift */,
 				EBBE467A8F7BE6E69C2AEF77 /* Info.plist */,
 				F6C36EB7E3AE6C04C9A0A486 /* KeychainTokenStore.swift */,
+				ACE2E6160A733ED48C9120E1 /* Noir.swift */,
 				50F253A82674780B0FC041FD /* PrivacyInfo.xcprivacy */,
 				004409E3A4C1CADA776F8A15 /* WeirdStatsApp.swift */,
 				666A1D8D0FCF11A17266C522 /* WelcomeView.swift */,
@@ -279,6 +282,7 @@
 				0EB262200283E8B41FDB1AD8 /* AuthSessionBroker.swift in Sources */,
 				09D785566584ADA3767B5001 /* ContentView.swift in Sources */,
 				93BB67927522DC5CFE5F5BF7 /* KeychainTokenStore.swift in Sources */,
+				C081D487E827C678BF866C0B /* Noir.swift in Sources */,
 				D5AD5A25D5B0FDCFF602172C /* WeirdStatsApp.swift in Sources */,
 				4886B20EED6C061A3912D774 /* WelcomeView.swift in Sources */,
 			);

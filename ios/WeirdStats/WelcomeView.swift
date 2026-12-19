@@ -31,13 +31,14 @@ struct WelcomeView: View {
                     introduction
 
                     VStack(alignment: .leading, spacing: 20) {
-                        feature("Stops and pauses", symbol: "pause.circle", color: .purple)
-                        feature("Road crossings", symbol: "point.topleft.down.to.point.bottomright.curvepath", color: .teal)
-                        feature("Unexpected activity facts", symbol: "sparkles", color: .pink)
+                        feature("Stops and pauses", symbol: "pause.circle", color: Noir.ink)
+                        feature("Road crossings", symbol: "point.topleft.down.to.point.bottomright.curvepath", color: Noir.ink)
+                        feature("Unexpected activity facts", symbol: "sparkles", color: Noir.ink)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(24)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+                    .padding(.vertical, 22)
+                    .overlay(alignment: .top) { Hairline() }
+                    .overlay(alignment: .bottom) { Hairline() }
                     .padding(.top, 32)
 
                     Spacer(minLength: 40)
@@ -58,11 +59,7 @@ struct WelcomeView: View {
         }
     }
 
-    private var backgroundColor: Color {
-        colorScheme == .dark
-            ? Color(red: 0.063, green: 0.078, blue: 0.098)
-            : Color(red: 0.961, green: 0.969, blue: 0.976)
-    }
+    private var backgroundColor: Color { Noir.paper }
 
     private var introduction: some View {
         VStack(spacing: 16) {
@@ -79,14 +76,14 @@ struct WelcomeView: View {
             .accessibilityLabel("WeirdStats")
 
             Text("Optional stats for your Strava activities")
-                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .font(Noir.title(.largeTitle))
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
 
             Text("Weirdstats listens to new activities, extracts these stats, and can write them back to the description. Turn any of them off in settings.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .lineSpacing(3)
+                .font(.system(.body, design: .serif))
+                .foregroundStyle(Noir.inkSoft)
+                .lineSpacing(4)
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -109,7 +106,7 @@ struct WelcomeView: View {
                 .frame(width: 28)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.subheadline.weight(.medium))
+                .font(Noir.body)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

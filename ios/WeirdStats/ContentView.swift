@@ -17,7 +17,8 @@ struct ContentView: View {
                 NavigationStack { ProfileView() }
                     .tabItem { Label("Profile", systemImage: "person.crop.circle") }.tag("profile")
             }
-            .tint(.purple)
+            .tint(Noir.ink)
+            .toolbarBackground(Noir.paper, for: .tabBar)
         } else {
             NavigationStack { WelcomeView().toolbar(.hidden, for: .navigationBar) }
         }
@@ -50,7 +51,7 @@ private struct ActivitiesView: View {
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: geometry.size.height)
                 } else {
-                    LazyVStack(spacing: 18) {
+                    LazyVStack(spacing: 0) {
                         if let failure = model.activityFailure {
                             VStack(alignment: .leading, spacing: 8) {
                                 Label(failure.title, systemImage: failure.systemImage).font(.subheadline.weight(.semibold))
@@ -61,21 +62,25 @@ private struct ActivitiesView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(16)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .overlay(Rectangle().stroke(Noir.ink, lineWidth: 0.75))
+                            .padding(.vertical, 12)
 
                         }
                         ForEach(model.activities) { activity in
                             NavigationLink { ActivityDetailView(activityID: activity.id) } label: { ActivityCard(activity: activity) }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("activity-card-\(activity.id)")
+                            Hairline()
                         }
                         if model.nextCursor != nil {
-                            Button("Load older activities") { Task { await model.loadMore() } }.disabled(isBusy)
+                            Button { Task { await model.loadMore() } } label: {
+                                Slate("Load older activities", color: Noir.ink).padding(.vertical, 28).frame(maxWidth: .infinity)
+                            }.buttonStyle(.plain).disabled(isBusy)
                         }
-                    }.padding()
+                    }.padding(.horizontal, 20)
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Noir.paper.ignoresSafeArea())
             // SwiftUI can cancel its refresh task when published loading state redraws
             // the scroll content. Await an independent task; model guards still dedupe
             // reads and fence completion after sign-out/account replacement.
@@ -83,6 +88,7 @@ private struct ActivitiesView: View {
         }
         .navigationTitle("Activities")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Noir.paper, for: .navigationBar)
     }
 
     private func retryButton(_ failure: ActivityRefreshFailure) -> some View {
@@ -91,6 +97,7 @@ private struct ActivitiesView: View {
                 .frame(minHeight: 44).padding(.horizontal, 16)
         }
         .buttonStyle(.borderedProminent)
+        .tint(Noir.ink)
         .disabled(isBusy)
         .accessibilityIdentifier("activity-refresh-retry")
     }
@@ -98,54 +105,82 @@ private struct ActivitiesView: View {
 
 private struct ActivityCard: View {
     let activity: MobileActivity
+
+    private var coordinates: [CLLocationCoordinate2D] {
+        (activity.route ?? []).filter(\.isValid).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+    }
+    private var anomaly: (fact: MobileFact, grade: Anomaly)? { activity.anomaly }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(activity.typeLabel, systemImage: activity.type.lowercased().contains("ride") ? "bicycle" : "figure.run")
-                Spacer()
-                Text(activity.startTime.prefix(10))
-            }.font(.caption).foregroundStyle(.secondary)
-            Text(activity.name).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
-            if let label = activity.processingLabel {
-                Label(label, systemImage: activity.processingStatus?.hasSuffix("error") == true ? "exclamationmark.circle" : "clock")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Slate("\(activity.typeLabel) · \(activity.startTime.prefix(10))")
+                Spacer(minLength: 8)
+                Slate("Nº \(activity.id % 10_000)", color: Noir.inkFaint)
             }
-            RoutePreview(activity: activity).frame(height: 164).clipShape(RoundedRectangle(cornerRadius: 14))
-            HStack(alignment: .firstTextBaseline) {
-                Text(activity.distance).font(.title2.bold())
-                Spacer()
-                Text(activity.duration).font(.headline).foregroundStyle(.secondary)
+            .padding(.bottom, 10)
+
+            RoutePreview(activity: activity, coordinates: coordinates, anomaly: anomaly)
+                .aspectRatio(1.85, contentMode: .fit)
+                .clipShape(Rectangle())
+                .overlay(Rectangle().stroke(Noir.hairline, lineWidth: 0.5))
+                .overlay(alignment: .bottom) {
+                    if let anomaly { Rectangle().fill(anomaly.grade.gradient).frame(height: 2) }
+                }
+
+            Text(activity.name).font(Noir.title(.title2)).foregroundStyle(Noir.ink)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 16)
+
+            if let anomaly {
+                AnomalyTag(title: anomaly.fact.title, grade: anomaly.grade).padding(.top, 8)
             }
-            HStack {
-                Label("\(activity.stopCount) stops", systemImage: "pause.circle")
-                Spacer()
-                Label("\(activity.detectedFactCount) facts", systemImage: "sparkles")
-            }.font(.caption).foregroundStyle(.secondary)
+
+            HStack(alignment: .firstTextBaseline, spacing: 18) {
+                Text(activity.distance).font(Noir.figure(.title)).foregroundStyle(Noir.ink)
+                Text(activity.duration).font(Noir.figure(.title3)).foregroundStyle(Noir.inkSoft)
+                Spacer(minLength: 0)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.top, 14)
+
+            Hairline().padding(.vertical, 12)
+
+            HStack(spacing: 16) {
+                Slate("\(activity.stopCount) stops")
+                Slate("\(activity.detectedFactCount) facts")
+                Spacer(minLength: 0)
+                if let label = activity.processingLabel {
+                    Slate((activity.processingStatus?.hasSuffix("error") == true ? "✕ " : "… ") + label, color: Noir.inkFaint)
+                }
+            }
         }
-        .padding(16).background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+        .padding(.vertical, 22)
+        .contentShape(Rectangle())
     }
 }
 
 private struct RoutePreview: View {
     let activity: MobileActivity
-    private var coordinates: [CLLocationCoordinate2D] {
-        (activity.route ?? []).filter(\.isValid).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-    }
+    let coordinates: [CLLocationCoordinate2D]
+    let anomaly: (fact: MobileFact, grade: Anomaly)?
+
     var body: some View {
         if coordinates.count > 1 {
-            Map(interactionModes: []) {
-                MapPolyline(coordinates: coordinates).stroke(.purple, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            }
-            .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
-            .accessibilityLabel("GPS route for \(activity.name)")
+            RouteStill(coordinates: coordinates, anomaly: anomaly)
+                .accessibilityElement()
+                .accessibilityLabel("GPS route for \(activity.name)")
         } else {
-            VStack(spacing: 8) {
-                Image(systemName: activity.routeStatus == "error" ? "exclamationmark.triangle" : "map").font(.title2)
-                Text(placeholder).font(.caption).multilineTextAlignment(.center)
-            }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(.tertiarySystemFill))
+            ZStack {
+                Noir.paperRaised
+                Grain().opacity(0.06).blendMode(.overlay)
+                VStack(spacing: 10) {
+                    Rectangle().fill(Noir.inkFaint).frame(width: 28, height: 0.5)
+                    Slate(placeholder, color: Noir.inkFaint).multilineTextAlignment(.center)
+                    Rectangle().fill(Noir.inkFaint).frame(width: 28, height: 0.5)
+                }.padding(.horizontal, 24)
+            }
         }
     }
     private var placeholder: String {
@@ -208,7 +243,7 @@ private struct YearView: View {
 
     private func annualTotal(_ history: MobileHistory) -> some View {
         Text("\(history.totalEffort, specifier: "%.1f") effort hours")
-            .font(.headline).fixedSize(horizontal: false, vertical: true)
+            .font(Noir.figure(.headline)).fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("annual-effort")
     }
 
@@ -231,7 +266,7 @@ private struct YearView: View {
                 if let history = model.history, history.year == year {
                     ForEach(YearCalendarMonth.make(year: year, days: history.days)) { month in
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(month.title).font(.title3.bold())
+                            Text(month.title).font(Noir.title(.title3))
                                 .accessibilityAddTraits(.isHeader)
                                 .accessibilityIdentifier("year-month-\(month.id)")
                             LazyVGrid(columns: columns, spacing: 4) {
@@ -245,12 +280,12 @@ private struct YearView: View {
                                 ForEach(month.cells) { cell in
                                     if let number = cell.number {
                                         Button { selectedDay = cell.day } label: {
-                                            Text(String(number)).font(.callout.monospacedDigit())
+                                            Text(String(number)).font(.system(.callout, design: .monospaced))
                                                 .lineLimit(1).minimumScaleFactor(0.6)
                                                 .frame(maxWidth: .infinity).frame(height: dayHeight)
-                                                .foregroundStyle(cell.day?.inRange == true ? Color.primary : Color.secondary)
-                                                .background(dayColor(cell.day), in: RoundedRectangle(cornerRadius: 8))
-                                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(selectedDay?.id == cell.date ? Color.primary : .clear, lineWidth: 2))
+                                                .foregroundStyle(dayTextColor(cell.day))
+                                                .background(dayColor(cell.day), in: Rectangle())
+                                                .overlay(Rectangle().stroke(selectedDay?.id == cell.date ? Noir.ink : .clear, lineWidth: 1.5).padding(-2))
                                                 .contentShape(Rectangle())
                                         }.buttonStyle(.plain)
                                             .disabled(cell.day == nil)
@@ -273,15 +308,22 @@ private struct YearView: View {
                 }
             }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 88)
         }
+        .background(Noir.paper.ignoresSafeArea())
         .accessibilityIdentifier("year-calendar")
         .toolbar(.hidden, for: .navigationBar)
         .task(id: year) { selectedDay = nil; await model.loadHistory(year: year) }
         .refreshable { await Task { await model.loadHistory(year: year) }.value }
     }
 
+    // Effort as exposure: an empty day is bare paper, the hardest days are solid ink.
     private func dayColor(_ day: HistoryDay?) -> Color {
-        guard let day, day.inRange else { return Color(.tertiarySystemFill) }
-        return Color.purple.opacity(day.level == 0 ? 0.08 : min(1, 0.18 + Double(day.level) / 13))
+        guard let day, day.inRange else { return Noir.ink.opacity(0.03) }
+        return Noir.ink.opacity(day.level == 0 ? 0.07 : min(1, 0.16 + Double(day.level) / 11))
+    }
+
+    private func dayTextColor(_ day: HistoryDay?) -> Color {
+        guard let day, day.inRange else { return Noir.inkFaint }
+        return day.level >= 6 ? Noir.paper : Noir.ink
     }
 }
 
@@ -299,11 +341,7 @@ private struct FactsView: View {
                 Section(activity.name) {
                     ForEach(activity.facts ?? []) { fact in
                         NavigationLink { ActivityDetailView(activityID: activity.id, focusedFactID: fact.id) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack { Text(fact.title).font(.headline); Spacer(); if let badge = fact.badgeLabel { Text(badge).font(.caption).foregroundStyle(.purple) } }
-                                Text(fact.summary).font(.subheadline)
-                                Text(activity.startTime.prefix(10)).font(.caption).foregroundStyle(.secondary)
-                            }.padding(.vertical, 6)
+                            FactRow(fact: fact, date: String(activity.startTime.prefix(10)))
                         }.accessibilityIdentifier("activity-fact-\(activity.id)-\(fact.id)")
                     }
                 }
@@ -312,7 +350,7 @@ private struct FactsView: View {
             if model.activities.contains(where: { $0.factsStatus == "pending" }) { Text("Some activities are still waiting for fact processing. Check Profile for import status.").font(.caption).foregroundStyle(.secondary) }
             if model.activities.contains(where: { $0.factsStatus == nil }) { Text("This server does not provide collected facts yet. A backend update is required.").font(.caption).foregroundStyle(.secondary) }
             if model.nextCursor != nil { Button("Load older activities and facts") { Task { await model.loadMore() } }.disabled(model.isLoading) }
-        }.navigationTitle("Facts").refreshable { await Task { await model.refresh() }.value }
+        }.listStyle(.plain).noirScreen().navigationTitle("Facts").refreshable { await Task { await model.refresh() }.value }
     }
 }
 
@@ -342,7 +380,32 @@ private struct ProfileView: View {
             }
             if !model.errorMessage.isEmpty { Section("Connection") { ErrorNotice(message: model.errorMessage) { await model.refresh() } } }
             Section { Button("Sign Out", role: .destructive) { model.signOut() } }
-        }.navigationTitle("Profile").refreshable { await Task { await model.refresh() }.value }
+        }.noirScreen().navigationTitle("Profile").refreshable { await Task { await model.refresh() }.value }
+    }
+}
+
+private struct FactRow: View {
+    let fact: MobileFact
+    let date: String
+    var body: some View {
+        let grade = Anomaly.of(fact)
+        HStack(alignment: .top, spacing: 12) {
+            Rectangle().fill(grade.map { AnyShapeStyle($0.diagonal) } ?? AnyShapeStyle(Noir.hairline))
+                .frame(width: grade == nil ? 0.5 : 2)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(fact.title).font(Noir.title(.headline)).foregroundStyle(Noir.ink)
+                    Spacer()
+                    if let badge = fact.badgeLabel {
+                        if let grade { Text(badge.uppercased()).font(Noir.caption).tracking(1.2).foregroundStyle(grade.gradient) }
+                        else { Slate(badge) }
+                    }
+                }
+                Text(fact.summary).font(Noir.body).foregroundStyle(Noir.ink.opacity(0.85))
+                Slate(date, color: Noir.inkFaint)
+            }
+        }
+        .padding(.vertical, 8)
     }
 }
 
