@@ -162,12 +162,18 @@ final class NavigationTests: XCTestCase {
         app.buttons["activity-card-43"].tap()
         XCTAssertTrue(app.staticTexts["No GPS route recorded"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Test ride 43"].exists)
+        XCTAssertFalse(app.buttons["Show on map"].exists)
         save(app, "06-test-fixture-detail-no-gps")
         app.tabBars.buttons["Facts"].tap()
+        save(app, "facts-by-activity")
         app.buttons["activity-fact-42-segment"].tap()
         XCTAssertTrue(app.staticTexts["Ride details"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Test ride 42"].exists)
-        XCTAssertTrue(app.staticTexts["Stored test segment"].exists)
+        let mappedFact = app.descendants(matching: .any)["mapped-fact"]
+        XCTAssertTrue(mappedFact.waitForExistence(timeout: 5))
+        XCTAssertEqual(mappedFact.label, "Stored test segment")
+        XCTAssertTrue(app.buttons["Hide on map"].exists)
+        save(app, "fact-on-map")
     }
 
     func testYearMonthsScrollVerticallyAndDaysUseServerEffort() throws {

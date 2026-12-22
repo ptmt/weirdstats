@@ -77,8 +77,14 @@ final class RideTestServer {
         connections.forEach { $0.cancel() }
     }
     static func activity(_ id: Int) -> [String: Any] {
-        let route = id == 42 ? [["lat": 52.5, "lon": 13.4], ["lat": 52.51, "lon": 13.41]] : []
-        return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": "2025-01-02T12:00:00Z", "distance": "1 km", "duration": "5m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": route]]]
+        let route = id == 42 ? [
+            ["lat": 52.500, "lon": 13.400], ["lat": 52.504, "lon": 13.398],
+            ["lat": 52.508, "lon": 13.402], ["lat": 52.507, "lon": 13.404],
+            ["lat": 52.510, "lon": 13.410], ["lat": 52.506, "lon": 13.414],
+            ["lat": 52.503, "lon": 13.410], ["lat": 52.502, "lon": 13.405],
+            ["lat": 52.500, "lon": 13.400]
+        ] : []
+        return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": "2025-01-02T12:00:00Z", "distance": "1 km", "duration": "5m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": Array(route.prefix(4))]]]
     }
     static func body(path: String, feedIDs: [Int] = [42, 43]) -> String {
         let object: [String: Any]

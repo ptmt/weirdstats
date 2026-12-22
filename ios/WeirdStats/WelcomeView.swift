@@ -5,8 +5,6 @@ struct WelcomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isShowingServerSettings = false
 
-    private let stravaOrange = Color(red: 0.99, green: 0.30, blue: 0.01)
-
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
@@ -30,17 +28,6 @@ struct WelcomeView: View {
 
                     introduction
 
-                    VStack(alignment: .leading, spacing: 20) {
-                        feature("Stops and pauses", symbol: "pause.circle", color: Noir.ink)
-                        feature("Road crossings", symbol: "point.topleft.down.to.point.bottomright.curvepath", color: Noir.ink)
-                        feature("Unexpected activity facts", symbol: "sparkles", color: Noir.ink)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 22)
-                    .overlay(alignment: .top) { Hairline() }
-                    .overlay(alignment: .bottom) { Hairline() }
-                    .padding(.top, 32)
-
                     Spacer(minLength: 40)
 
                     connection
@@ -52,14 +39,11 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: geometry.size.height)
             }
-            .background(backgroundColor.ignoresSafeArea())
         }
         .sheet(isPresented: $isShowingServerSettings) {
             serverSettings
         }
     }
-
-    private var backgroundColor: Color { Noir.paper }
 
     private var introduction: some View {
         VStack(spacing: 16) {
@@ -75,15 +59,15 @@ struct WelcomeView: View {
             .frame(height: 160)
             .accessibilityLabel("WeirdStats")
 
-            Text("Optional stats for your Strava activities")
-                .font(Noir.title(.largeTitle))
+            Text("More from your activities")
+                .font(.title.bold())
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Weirdstats listens to new activities, extracts these stats, and can write them back to the description. Turn any of them off in settings.")
-                .font(.system(.body, design: .serif))
-                .foregroundStyle(Noir.inkSoft)
-                .lineSpacing(4)
+            Text("See where you stopped, which roads you crossed and how your pace changed. Choose which stats to add to your Strava descriptions.")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .lineSpacing(2)
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -95,19 +79,6 @@ struct WelcomeView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-        }
-    }
-
-    private func feature(_ title: String, symbol: String, color: Color) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.medium))
-                .foregroundStyle(color)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(Noir.body)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -133,23 +104,18 @@ struct WelcomeView: View {
                 HStack(spacing: 10) {
                     if model.isAuthenticating {
                         ProgressView()
-                            .tint(.white)
+                            .tint(Color(uiColor: .systemBackground))
                     }
                     Text(model.isAuthenticating ? "Connecting…" : "Connect Strava")
                         .font(.headline)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(uiColor: .systemBackground))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 19)
-                .background(stravaOrange, in: RoundedRectangle(cornerRadius: 18))
+                .padding(.vertical, 16)
+                .background(Color.primary, in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .disabled(model.isAuthenticating)
-
-            Text("Connect your account to get started.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
         }
     }
 
