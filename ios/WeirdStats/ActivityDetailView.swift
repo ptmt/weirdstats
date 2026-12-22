@@ -7,6 +7,7 @@ struct ActivityDetailView: View {
     @EnvironmentObject private var app: AppModel
     @StateObject private var state = ActivityDetailModel()
     @State private var selectedFactID: String?
+    @State private var isShowingFullMap = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(activityID: Int64, focusedFactID: String? = nil) {
@@ -58,50 +59,40 @@ struct ActivityDetailView: View {
         let coordinates = detail.activity.coordinates
         let selected = detail.activity.facts?.first(where: { $0.id == selectedFactID })
         if coordinates.count > 1 {
-            Map {
-                MapPolyline(coordinates: coordinates)
-                    .stroke(selected == nil ? Color.primary : Color.secondary,
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                Annotation("Start", coordinate: coordinates[0]) {
-                    Circle().fill(Color.primary).frame(width: 10, height: 10).overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
-                }
-                .annotationTitles(.hidden)
-                Annotation("Finish", coordinate: coordinates[coordinates.count - 1]) {
-                    Rectangle().stroke(Color.primary, lineWidth: 2).background(Color(uiColor: .systemBackground)).frame(width: 10, height: 10)
-                }
-                .annotationTitles(.hidden)
-                if let selected {
-                    let path = selected.pathCoordinates
-                    if path.count > 1 {
-                        MapPolyline(coordinates: path)
-                            .stroke(Color(uiColor: .systemBackground), style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        MapPolyline(coordinates: path)
-                            .stroke(.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            // The inline map never takes touches, so a swipe over it scrolls the page.
+            RouteMap(detail: detail, selected: selected)
+                .allowsHitTesting(false)
+                .frame(height: 280)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("activity-detail-map")
+                .contentShape(Rectangle())
+                .onTapGesture { isShowingFullMap = true }
+                .overlay(alignment: .topTrailing) {
+                    Button { isShowingFullMap = true } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 36, height: 36)
+                            .background(.regularMaterial, in: Circle())
+                            .frame(width: 52, height: 52)
+                            .contentShape(Rectangle())
                     }
-                    ForEach(Array(selected.validPoints.enumerated()), id: \.offset) { _, point in
-                        Annotation(point.label ?? selected.title, coordinate: CLLocationCoordinate2D(latitude: point.lat, longitude: point.lon)) {
-                            Circle().fill(Color(uiColor: .systemBackground))
-                                .overlay(Circle().stroke(.primary, lineWidth: 3))
-                                .frame(width: 14, height: 14)
-                        }
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open full-screen map")
+                    .accessibilityIdentifier("expand-map")
                 }
-                ForEach(Array(detail.stops.enumerated()), id: \.offset) { index, stop in
-                    if RoutePoint(lat: stop.lat, lon: stop.lon).isValid {
-                        Annotation("Stop \(index + 1)", coordinate: CLLocationCoordinate2D(latitude: stop.lat, longitude: stop.lon)) {
-                            Text("\(index + 1)").font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(Color(uiColor: .systemBackground)).frame(width: 16, height: 16).background(Color.primary, in: Circle())
-                                .accessibilityLabel("Stop \(index + 1), \(stop.duration)")
-                        }
-                        .annotationTitles(.hidden)
+                .fullScreenCover(isPresented: $isShowingFullMap) {
+                    NavigationStack {
+                        RouteMap(detail: detail, selected: selected)
+                            .accessibilityIdentifier("full-screen-map")
+                            .navigationTitle(selected?.title ?? "Route")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Done") { isShowingFullMap = false }
+                                }
+                            }
                     }
                 }
-            }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
-            .grayscale(1)
-            .frame(height: 280)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .accessibilityIdentifier("activity-detail-map")
             if let selected {
                 Label(selected.title, systemImage: "map.fill")
                     .font(.subheadline.weight(.medium))
@@ -216,6 +207,64 @@ struct ActivityDetailView: View {
     }
 }
 
+/// The route with either its numbered stops or one selected fact, zoomed to that fact.
+private struct RouteMap: View {
+    let detail: MobileActivityDetail
+    let selected: MobileFact?
+    @State private var position: MapCameraPosition = .automatic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let coordinates = detail.activity.coordinates
+        Map(position: $position) {
+            MapPolyline(coordinates: coordinates)
+                .stroke(selected == nil ? Color.primary : Color.secondary,
+                        style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            Annotation("Start", coordinate: coordinates[0]) {
+                Circle().fill(Color.primary).frame(width: 10, height: 10).overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
+            }
+            .annotationTitles(.hidden)
+            Annotation("Finish", coordinate: coordinates[coordinates.count - 1]) {
+                Rectangle().stroke(Color.primary, lineWidth: 2).background(Color(uiColor: .systemBackground)).frame(width: 10, height: 10)
+            }
+            .annotationTitles(.hidden)
+            if let selected {
+                let path = selected.pathCoordinates
+                if path.count > 1 {
+                    MapPolyline(coordinates: path)
+                        .stroke(Color(uiColor: .systemBackground), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    MapPolyline(coordinates: path)
+                        .stroke(.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                }
+                ForEach(Array(selected.validPoints.enumerated()), id: \.offset) { _, point in
+                    Annotation(point.label ?? selected.title, coordinate: CLLocationCoordinate2D(latitude: point.lat, longitude: point.lon)) {
+                        Circle().fill(Color(uiColor: .systemBackground))
+                            .overlay(Circle().stroke(.primary, lineWidth: 3))
+                            .frame(width: 14, height: 14)
+                    }
+                }
+            }
+            // Fact markers often sit on top of stops, so show one set at a time.
+            ForEach(Array((selected == nil ? detail.stops : []).enumerated()), id: \.offset) { index, stop in
+                if RoutePoint(lat: stop.lat, lon: stop.lon).isValid {
+                    Annotation("Stop \(index + 1)", coordinate: CLLocationCoordinate2D(latitude: stop.lat, longitude: stop.lon)) {
+                        Text("\(index + 1)").font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Color(uiColor: .systemBackground)).frame(width: 16, height: 16).background(Color.primary, in: Circle())
+                            .accessibilityLabel("Stop \(index + 1), \(stop.duration)")
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
+        .grayscale(1)
+        .onAppear { position = selected?.cameraPosition ?? .automatic }
+        .onChange(of: selected?.id) { _, _ in
+            withAnimation(reduceMotion ? nil : .default) { position = selected?.cameraPosition ?? .automatic }
+        }
+    }
+}
+
 private extension MobileFact {
     var pathCoordinates: [CLLocationCoordinate2D] {
         (path ?? []).filter(\.isValid).map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
@@ -223,6 +272,19 @@ private extension MobileFact {
 
     var validPoints: [FactPoint] {
         (points ?? []).filter { RoutePoint(lat: $0.lat, lon: $0.lon).isValid }
+    }
+
+    /// Fits the fact with room around it, and never closer than about 600 m across.
+    var cameraPosition: MapCameraPosition {
+        let coordinates = pathCoordinates + validPoints.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        guard let first = coordinates.first else { return .automatic }
+        let bounds = coordinates.map(MKMapPoint.init).reduce(MKMapRect.null) { rect, point in
+            rect.union(MKMapRect(origin: point, size: MKMapSize(width: 0, height: 0)))
+        }
+        let minimum = 600 * MKMapPointsPerMeterAtLatitude(first.latitude)
+        let width = max(bounds.width * 1.5, minimum)
+        let height = max(bounds.height * 1.5, minimum)
+        return .rect(MKMapRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height))
     }
 
     var isMappable: Bool { pathCoordinates.count > 1 || !validPoints.isEmpty }

@@ -270,12 +270,13 @@ private struct YearView: View {
 
     private func dayColor(_ day: HistoryDay?) -> Color {
         guard let day, day.inRange else { return Color.primary.opacity(0.03) }
-        return Color.primary.opacity(day.level == 0 ? 0.06 : min(1, 0.10 + Double(day.level) / 9))
+        // The server sends levels 0...11; keep every step visibly different.
+        return Color.primary.opacity(day.level == 0 ? 0.06 : min(1, 0.10 + 0.90 * Double(day.level) / 11))
     }
 
     private func dayTextColor(_ day: HistoryDay?) -> Color {
         guard let day, day.inRange else { return .secondary }
-        let threshold = colorScheme == .dark ? 4 : 5
+        let threshold = colorScheme == .dark ? 5 : 6
         return day.level >= threshold ? Color(uiColor: .systemBackground) : .primary
     }
 }

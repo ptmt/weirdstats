@@ -176,6 +176,26 @@ final class NavigationTests: XCTestCase {
         save(app, "fact-on-map")
     }
 
+    func testSwipingOverDetailMapScrollsPageAndMapOpensFullScreen() throws {
+        let server = try RideTestServer()
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-server", server.url, "--ui-test-token", "test-only"]
+        app.launch()
+        app.tabBars.buttons["Activities"].tap()
+        XCTAssertTrue(app.buttons["activity-card-42"].waitForExistence(timeout: 10))
+        app.buttons["activity-card-42"].tap()
+        let map = app.descendants(matching: .any)["activity-detail-map"]
+        XCTAssertTrue(map.waitForExistence(timeout: 5))
+        app.buttons["expand-map"].tap()
+        XCTAssertTrue(app.navigationBars["Route"].waitForExistence(timeout: 5))
+        save(app, "full-screen-map")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Ride details"].waitForExistence(timeout: 5))
+        let before = map.frame.minY
+        map.swipeUp()
+        XCTAssertLessThan(map.frame.minY, before - 20, "A swipe that starts on the map must scroll the page")
+    }
+
     func testYearMonthsScrollVerticallyAndDaysUseServerEffort() throws {
         try verifyYearCalendar(accessibilityText: false)
     }

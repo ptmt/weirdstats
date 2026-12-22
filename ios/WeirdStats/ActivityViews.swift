@@ -82,7 +82,9 @@ struct RoutePreview: View {
             let bounds = points.reduce(MKMapRect.null) { rect, point in
                 rect.union(MKMapRect(origin: point, size: MKMapSize(width: 0, height: 0)))
             }
-            let scale = min(size.width / max(bounds.width, 1), size.height / max(bounds.height, 1))
+            // Canvas clips at its edge; leave room for the start marker and line width.
+            let inset: CGFloat = 4
+            let scale = min((size.width - inset * 2) / max(bounds.width, 1), (size.height - inset * 2) / max(bounds.height, 1))
             func project(_ point: MKMapPoint) -> CGPoint {
                 CGPoint(x: size.width / 2 + (point.x - bounds.midX) * scale,
                         y: size.height / 2 + (point.y - bounds.midY) * scale)
@@ -96,7 +98,7 @@ struct RoutePreview: View {
             let marker = CGRect(x: origin.x - 3.5, y: origin.y - 3.5, width: 7, height: 7)
             context.fill(Path(ellipseIn: marker), with: .color(.primary))
         }
-        .padding(14)
+        .padding(10)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement()
     }
