@@ -926,10 +926,11 @@ WHERE (
 )
 AND (type='enrich_activity' OR NOT EXISTS(SELECT 1 FROM api_cooldowns WHERE provider='strava' AND until_unix>?))
 AND (type='enrich_activity' OR (parent_id=0 AND type!='sync_activities_since') OR NOT EXISTS(SELECT 1 FROM api_cooldowns WHERE provider='strava_backfill' AND until_unix>?))
+AND (type!='enrich_activity' OR NOT EXISTS(SELECT 1 FROM api_cooldowns WHERE provider='overpass' AND until_unix>?))
 ORDER BY CASE WHEN type IN ('sync_latest','apply_activity_rules') THEN 0 ELSE 1 END,
  COALESCE((SELECT sequence FROM job_dispatch WHERE user_id=jobs.user_id),0), next_run_at, id
 LIMIT 1
-`, now.Unix(), staleCutoff, now.Unix(), now.Unix())
+`, now.Unix(), staleCutoff, now.Unix(), now.Unix(), now.Unix())
 
 	var job Job
 	var nextRunAt int64

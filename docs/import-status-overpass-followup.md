@@ -33,3 +33,14 @@ Development-host reachability does not establish production-container reachabili
 ## Verification and scope
 
 Tests were added first and observed failing for the incorrect seven-failure aggregation, misleading status/template, missing native fields, missing cause log, refusal to fall back on connection-refused, and five requests on a 429. Verified with `go test ./...`, `node --test internal/web/static/sync-status.test.cjs`, and simulator `xcodebuild test ... -only-testing:WeirdStatsTests CODE_SIGNING_ALLOWED=NO`. The refresh regression asserts exactly the two read-only native endpoints. No production jobs, databases, deployments, retries, commits, or pushes were changed. Pre-existing icon/design changes were left untouched.
+
+## Update 2026-12-24: why map details were often unavailable
+
+- Analysis sent one or two Overpass requests **per stop** (stops start at 3 seconds), back to back, plus one per longer pause and one for landmarks. A city ride made dozens of requests.
+- One failed request failed the whole activity. From the development Mac, the public server answered 429 to a series of tiny landmark queries sent two seconds apart. It also rejects default library user agents with 406; a descriptive agent with a repository URL is accepted.
+- Jobs gave up after five attempts in about eight minutes, and nothing retried them automatically.
+- The 15-second client timeout was shorter than the 25 seconds the queries allow the server.
+
+Now lights and roads for all stops come from one request per 40 stops, requests are at least a second apart, a 429 pauses all map jobs for five minutes (or `Retry-After`), and retries continue for about 22 hours. The default timeout is 30 seconds; an explicit `OVERPASS_TIMEOUT_SECONDS` still wins.
+
+Production logs were not inspected. The `cause=` and `http_status=` fields on `enrich_activity` log lines show which failure dominates there. Activities that already failed need **Retry failed work** once.

@@ -52,6 +52,22 @@ func (p *StopStatsProcessor) Process(ctx context.Context, activityID int64) erro
 	if len(points) > 0 {
 		activityStartTime = points[0].Time
 	}
+	// Look up all stops together; per-stop requests exhaust public map servers.
+	var stopContexts []maps.StopContext
+	if p.Overpass != nil && len(stops) > 0 {
+		if err := p.Store.CheckActivityContext(ctx); err != nil {
+			return err
+		}
+		places := make([]maps.LatLon, len(stops))
+		for i, stop := range stops {
+			places[i] = maps.LatLon{Lat: stop.Lat, Lon: stop.Lon}
+		}
+		if stopContexts, err = p.Overpass.FetchStopContexts(ctx, places); err != nil {
+			return err
+		}
+	}
+	client, isOverpass := p.MapAPI.(*maps.OverpassClient)
+	batchedLights := isOverpass && client == p.Overpass && client != nil
 	var stopRows []storage.ActivityStop
 	for i, stop := range stops {
 		if err := ctx.Err(); err != nil {
@@ -62,7 +78,12 @@ func (p *StopStatsProcessor) Process(ctx context.Context, activityID int64) erro
 		crossingRoad := ""
 
 		stats.StopTotalSeconds += int(stop.Duration.Seconds())
-		if p.MapAPI != nil {
+		if batchedLights {
+			if stopContexts[i].HasTrafficLight {
+				stats.TrafficLightStopCount++
+				hasLight = true
+			}
+		} else if p.MapAPI != nil {
 			if err := p.Store.CheckActivityContext(ctx); err != nil {
 				return err
 			}
@@ -91,11 +112,7 @@ func (p *StopStatsProcessor) Process(ctx context.Context, activityID int64) erro
 			stopStartSeconds := stop.StartTime.Sub(activityStartTime).Seconds()
 			stopEndIdx := gps.FindStopEndIndex(points, stopStartSeconds, p.Options.SpeedThreshold, 0)
 			if stopEndIdx >= 0 {
-				roads, err := p.Overpass.FetchNearbyRoads(ctx, stop.Lat, stop.Lon, 30)
-				if err != nil {
-					return err
-				}
-				if len(roads) > 0 {
+				if roads := stopContexts[i].Roads; len(roads) > 0 {
 					result := gps.DetectRoadCrossing(points, stopEndIdx, roads)
 					if result.Crossed {
 						stats.RoadCrossingCount++

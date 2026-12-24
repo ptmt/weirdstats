@@ -88,6 +88,7 @@ func (s *Server) MobileActivityDetail(w http.ResponseWriter, r *http.Request) {
 			item.Facts = []ActivityMapFactView{}
 		}
 		refreshRideSegmentFactSummary(item.Facts, activity.Type, points, s.stopOpts)
+		formatMobileFactUnits(item.Facts)
 		item.FactsStatus = "available"
 	}
 	item.DetectedFactCount = len(item.Facts)

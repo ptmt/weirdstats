@@ -419,6 +419,13 @@ func (s *Server) MobileActivities(w http.ResponseWriter, r *http.Request) {
 			years = append([]int{time.Now().Year()}, years...)
 		}
 	}
+	// Same local-day filter as the website's calendar links.
+	if day, _, dayErr := parseActivityDayFilter(r); dayErr != nil {
+		http.Error(w, "invalid activity day", http.StatusBadRequest)
+		return
+	} else if !day.IsZero() {
+		start, end = day, day.AddDate(0, 0, 1)
+	}
 	activities, err := s.store.ListActivitiesPage(r.Context(), userID, limit+1, start, end, cursor)
 	nextCursor := ""
 	if len(activities) > limit {
@@ -463,6 +470,7 @@ func (s *Server) MobileActivities(w http.ResponseWriter, r *http.Request) {
 				item.Facts = []ActivityMapFactView{}
 			} else {
 				item.FactsStatus = "available"
+				formatMobileFactUnits(item.Facts)
 			}
 		}
 		items = append(items, item)

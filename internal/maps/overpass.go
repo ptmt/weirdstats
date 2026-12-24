@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,15 @@ import (
 
 const DefaultOverpassURL = "https://overpass-api.de/api/interpreter"
 const defaultCacheTTL = 24 * time.Hour
+
+// Longer than the 25 seconds the queries allow the server.
+const defaultTimeout = 30 * time.Second
+
+// Longer queries go in a POST body; as a URL they would exceed server limits.
+const maxGetQueryBytes = 1500
+
+// Road types suitable for crossing detection (no footways or paths).
+const crossableRoads = `^(primary|secondary|tertiary|unclassified|residential|living_street|service|trunk|primary_link|secondary_link|tertiary_link)$`
 const defaultUserAgent = "weirdstats/1.0 (+https://github.com/ptmt/weirdstats)"
 
 type OverpassClient struct {
@@ -27,9 +37,12 @@ type OverpassClient struct {
 	MirrorURLs      []string
 	UserAgent       string
 	MaxCacheEntries int
+	// MinInterval spaces out requests across all callers.
+	MinInterval time.Duration
 
 	mu    sync.Mutex
 	cache map[string]cacheEntry
+	next  time.Time
 }
 
 func (c *OverpassClient) NearbyFeatures(lat, lon float64) ([]Feature, error) {
@@ -166,8 +179,8 @@ func (c *OverpassClient) FetchNearbyRoads(ctx context.Context, lat, lon float64,
 
 	// Query for ways with highway tag that are actual roads (not footways/paths)
 	query := fmt.Sprintf(`[out:json][timeout:25];
-way(around:%d,%.6f,%.6f)["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|service|trunk|primary_link|secondary_link|tertiary_link)$"];
-out geom;`, radiusMeters, lat, lon)
+way(around:%d,%.6f,%.6f)["highway"~"%s"];
+out geom;`, radiusMeters, lat, lon, crossableRoads)
 
 	ctx, cancel := context.WithTimeout(ctx, c.effectiveTimeout())
 	defer cancel()
@@ -179,19 +192,9 @@ out geom;`, radiusMeters, lat, lon)
 
 	var roads []Road
 	for _, el := range elements {
-		if el.Type != "way" || len(el.Geometry) < 2 {
-			continue
+		if road, ok := roadFromElement(el); ok {
+			roads = append(roads, road)
 		}
-		geom := make([]LatLon, len(el.Geometry))
-		for i, pt := range el.Geometry {
-			geom[i] = LatLon{Lat: pt.Lat, Lon: pt.Lon}
-		}
-		roads = append(roads, Road{
-			ID:       el.ID,
-			Name:     el.Tags["name"],
-			Highway:  el.Tags["highway"],
-			Geometry: geom,
-		})
 	}
 	return roads, nil
 }
@@ -257,13 +260,24 @@ func (c *OverpassClient) runQueryOnce(ctx context.Context, base string, query st
 	if err != nil {
 		return nil, 0, fmt.Errorf("parse overpass url: %w", err)
 	}
+	if err := c.waitTurn(ctx); err != nil {
+		return nil, 0, err
+	}
 	params := url.Values{}
 	params.Set("data", query)
-	endpoint.RawQuery = params.Encode()
+	method, body := http.MethodGet, ""
+	if len(query) > maxGetQueryBytes {
+		method, body = http.MethodPost, params.Encode()
+	} else {
+		endpoint.RawQuery = params.Encode()
+	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), strings.NewReader(body))
 	if err != nil {
 		return nil, 0, err
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.effectiveUserAgent())
@@ -275,7 +289,7 @@ func (c *OverpassClient) runQueryOnce(ctx context.Context, base string, query st
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, resp.StatusCode, &ResponseError{StatusCode: resp.StatusCode}
+		return nil, resp.StatusCode, &ResponseError{StatusCode: resp.StatusCode, RetryAfter: retryAfter(resp.Header)}
 	}
 
 	var decoded overpassResponse
@@ -284,6 +298,35 @@ func (c *OverpassClient) runQueryOnce(ctx context.Context, base string, query st
 	}
 
 	return decoded.Elements, resp.StatusCode, nil
+}
+
+// waitTurn reserves the next request slot and sleeps until it.
+func (c *OverpassClient) waitTurn(ctx context.Context) error {
+	if c.MinInterval <= 0 {
+		return nil
+	}
+	c.mu.Lock()
+	now := time.Now()
+	turn := c.next
+	if turn.Before(now) {
+		turn = now
+	}
+	c.next = turn.Add(c.MinInterval)
+	c.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Until(turn)):
+		return nil
+	}
+}
+
+func retryAfter(header http.Header) time.Duration {
+	seconds, err := strconv.Atoi(strings.TrimSpace(header.Get("Retry-After")))
+	if err != nil || seconds <= 0 {
+		return 0
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func (c *OverpassClient) httpClient() *http.Client {
@@ -304,7 +347,7 @@ func (c *OverpassClient) effectiveTimeout() time.Duration {
 	if c.Timeout > 0 {
 		return c.Timeout
 	}
-	return 15 * time.Second
+	return defaultTimeout
 }
 
 func (c *OverpassClient) effectiveCacheTTL() time.Duration {

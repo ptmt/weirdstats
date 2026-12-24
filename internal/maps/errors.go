@@ -6,11 +6,25 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"syscall"
+	"time"
 )
 
 // ResponseError intentionally excludes the request URL and provider body.
-type ResponseError struct{ StatusCode int }
+type ResponseError struct {
+	StatusCode int
+	RetryAfter time.Duration
+}
+
+// RateLimited reports whether the provider asked us to slow down, and for how long.
+func RateLimited(err error) (time.Duration, bool) {
+	var response *ResponseError
+	if !errors.As(err, &response) || response.StatusCode != http.StatusTooManyRequests {
+		return 0, false
+	}
+	return response.RetryAfter, true
+}
 
 func (e *ResponseError) Error() string { return fmt.Sprintf("overpass status %d", e.StatusCode) }
 

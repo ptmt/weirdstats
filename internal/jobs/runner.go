@@ -327,7 +327,7 @@ func (r *Runner) handleProcessActivity(ctx context.Context, job storage.Job) err
 		return err
 	}
 	if r.Enricher != nil && prefs.ExternalMaps {
-		if _, err := r.Store.CreateJob(ctx, storage.Job{Type: JobTypeEnrichActivity, UserID: payload.UserID, ActivityID: payload.ActivityID, ParentID: job.ParentID, Payload: job.Payload, MaxAttempts: 5}); err != nil {
+		if _, err := r.Store.CreateJob(ctx, storage.Job{Type: JobTypeEnrichActivity, UserID: payload.UserID, ActivityID: payload.ActivityID, ParentID: job.ParentID, Payload: job.Payload, MaxAttempts: enrichMaxAttempts}); err != nil {
 			return err
 		}
 	} else if payload.Publish && prefs.AutoPublish {
@@ -426,6 +426,17 @@ func (r *Runner) markJobRetry(ctx context.Context, job storage.Job, cursor SyncS
 	}
 	attempts := job.Attempts + 1
 	delay := retryDelay(attempts)
+	if job.Type == JobTypeEnrichActivity {
+		delay = enrichRetryDelay(attempts)
+		if retryAfter, limited := maps.RateLimited(err); limited {
+			// Pause every queued lookup, or the rest of the queue spends its attempts on 429s.
+			pause := max(retryAfter, mapCooldown)
+			delay = max(delay, pause)
+			if err := r.Store.SetAPICooldown(ctx, "overpass", time.Now().Add(pause)); err != nil {
+				return err
+			}
+		}
+	}
 	if strava.IsRateLimited(err) {
 		if retryAfter, ok := strava.RateLimitBackoff(err); ok && retryAfter > 0 {
 			delay = retryAfter
@@ -508,6 +519,20 @@ func retryDelay(attempt int) time.Duration {
 		if delay > 10*time.Minute {
 			return 10 * time.Minute
 		}
+	}
+	return delay
+}
+
+// Public map servers can be overloaded for hours, so optional map details keep
+// trying for most of a day (about 22 hours) before they need a manual retry.
+const enrichMaxAttempts = 9
+
+const mapCooldown = 5 * time.Minute
+
+func enrichRetryDelay(attempt int) time.Duration {
+	delay := 2 * time.Minute
+	for i := 1; i < attempt; i++ {
+		delay = min(delay*3, 6*time.Hour)
 	}
 	return delay
 }

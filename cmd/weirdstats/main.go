@@ -67,10 +67,11 @@ func main() {
 	}
 	ingestor := &ingest.Ingestor{Store: store, Strava: stravaClient, Clients: stravaFactory}
 	overpassClient := &maps.OverpassClient{
-		BaseURL:    cfg.OverpassURL,
-		MirrorURLs: cfg.OverpassURLs,
-		Timeout:    time.Duration(cfg.OverpassTimeoutSec) * time.Second,
-		CacheTTL:   time.Duration(cfg.OverpassCacheHours) * time.Hour,
+		BaseURL:     cfg.OverpassURL,
+		MirrorURLs:  cfg.OverpassURLs,
+		Timeout:     time.Duration(cfg.OverpassTimeoutSec) * time.Second,
+		CacheTTL:    time.Duration(cfg.OverpassCacheHours) * time.Hour,
+		MinInterval: time.Second,
 	}
 
 	stopOpts := gps.StopOptions{SpeedThreshold: 0.5, MinDuration: 3 * time.Second, GlitchTolerance: 10 * time.Second}
