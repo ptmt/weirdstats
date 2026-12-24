@@ -33,13 +33,13 @@ struct ActivityDetailView: View {
                             ActivityMetrics(activity: detail.activity)
                         }
                         VStack(alignment: .leading, spacing: 8) { routeSection(detail) }.id("route")
-                        metricsSection(detail)
                         factsSection(detail, proxy: proxy)
-                        if !detail.stops.isEmpty { stopsSection(detail) }
+                        metricsSection(detail)
+                        stopsSection(detail)
                         if let pacing = detail.pacing { pacingSection(pacing) }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 16)
             }
         }
@@ -94,12 +94,18 @@ struct ActivityDetailView: View {
                     }
                 }
             if let selected {
-                Label(selected.title, systemImage: "map.fill")
-                    .font(.subheadline.weight(.medium))
-                    .accessibilityIdentifier("mapped-fact")
+                HStack {
+                    Label(selected.title, systemImage: selected.symbol)
+                        .font(.subheadline.weight(.medium))
+                        .accessibilityIdentifier("mapped-fact")
+                    Spacer()
+                    Button("Show whole route") { selectedFactID = nil }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
         } else {
-            Text(detail.activity.routeMessage).font(.subheadline).foregroundStyle(.secondary)
+            Text(detail.activity.routeMessage).font(.subheadline).foregroundStyle(Color.quiet)
         }
     }
 
@@ -108,15 +114,6 @@ struct ActivityDetailView: View {
             if let label = detail.paceLabel, let value = detail.paceValue { row(label, value + " " + (detail.paceUnit ?? "")) }
             if let hr = detail.averageHeartRate { row("Average heart rate", "\(hr.formatted(.number.precision(.fractionLength(0)))) bpm") }
             if let power = detail.averagePower { row("Average power", "\(power.formatted(.number.precision(.fractionLength(0)))) W") }
-            if detail.statsStatus == "available" {
-                row("Stops", String(detail.activity.stopCount))
-                if let total = detail.stopTotal { row("Stopped time", total) }
-                row("Traffic-light stops", String(detail.activity.lightStops))
-                row("Road crossings", String(detail.activity.roadCrossings))
-            }
-            if detail.statsStatus != "available" {
-                Text("Stop analysis is waiting for processing.").font(.subheadline).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -124,21 +121,22 @@ struct ActivityDetailView: View {
         LabeledContent {
             Text(value).monospacedDigit().foregroundStyle(Color.primary)
         } label: {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Color.quiet)
         }
     }
 
     private func factsSection(_ detail: MobileActivityDetail, proxy: ScrollViewProxy) -> some View {
         let hasRoute = detail.activity.coordinates.count > 1
-        return VStack(alignment: .leading, spacing: 8) {
+        // The Stops section below already covers the stop summary.
+        let facts = (detail.activity.facts ?? []).filter { $0.id != MobileFact.stopSummaryID || detail.stops.isEmpty }
+        return VStack(alignment: .leading, spacing: 4) {
             SectionHeading(title: "Facts")
-            if (detail.activity.facts ?? []).isEmpty {
+            if facts.isEmpty {
                 Text(detail.activity.factsStatus == "pending" ? "Facts are waiting for server processing." : "No facts were detected for this activity.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Color.quiet)
             }
-            ForEach(detail.activity.facts ?? []) { fact in
-                if fact.id != detail.activity.facts?.first?.id { Divider() }
-                FactRow(fact: fact)
+            ForEach(facts) { fact in
+                if fact.id != facts.first?.id { Divider() }
                 if hasRoute && fact.isMappable {
                     let selected = selectedFactID == fact.id
                     Button {
@@ -147,10 +145,20 @@ struct ActivityDetailView: View {
                             withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo("route", anchor: .top) }
                         }
                     } label: {
-                        Label(selected ? "Hide on map" : "Show on map", systemImage: selected ? "map.fill" : "map")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
+                        HStack(spacing: 12) {
+                            FactRow(fact: fact).frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: selected ? "map.fill" : "map")
+                                .foregroundStyle(selected ? fact.tint : Color.quiet)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityHint(selected ? "Shows the whole route again" : "Shows this on the map")
+                    .accessibilityIdentifier("detail-fact-\(fact.id)")
+                } else {
+                    FactRow(fact: fact)
                 }
             }
         }
@@ -159,6 +167,8 @@ struct ActivityDetailView: View {
     private func stopsSection(_ detail: MobileActivityDetail) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             SectionHeading(title: "Stops")
+            Text(stopTotals(detail)).font(.subheadline).foregroundStyle(Color.quiet)
+                .fixedSize(horizontal: false, vertical: true)
             ForEach(Array(detail.stops.enumerated()), id: \.offset) { index, stop in
                 if index > 0 { Divider() }
                 VStack(alignment: .leading, spacing: 6) {
@@ -166,11 +176,11 @@ struct ActivityDetailView: View {
                         Text("Stop \(index + 1)").font(.headline)
                         Text(stop.duration).font(.body.monospacedDigit())
                         Spacer()
-                        Text("+\(Duration.seconds(stop.startSeconds).formatted(.time(pattern: .hourMinuteSecond)))").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        Text("+\(Duration.seconds(stop.startSeconds).formatted(.time(pattern: .hourMinuteSecond)))").font(.subheadline.monospacedDigit()).foregroundStyle(Color.quiet)
                     }
                     let tags = [stop.hasTrafficLight ? "Traffic light" : nil,
                                 stop.hasRoadCrossing ? (stop.crossingRoad.map { "Road crossing · \($0)" } ?? "Road crossing") : nil].compactMap { $0 }
-                    if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary) }
+                    if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.quiet) }
                 }
                 .padding(.vertical, 12)
                 .accessibilityElement(children: .combine)
@@ -179,15 +189,26 @@ struct ActivityDetailView: View {
         }
     }
 
+    private func stopTotals(_ detail: MobileActivityDetail) -> String {
+        guard detail.statsStatus == "available" else { return "Stop analysis is waiting for processing." }
+        let activity = detail.activity
+        guard activity.stopCount > 0 else { return "No stops on this activity." }
+        var parts = [activity.stopCount == 1 ? "1 stop" : "\(activity.stopCount) stops"]
+        if let total = detail.stopTotal { parts.append("\(total) in total") }
+        if activity.lightStops > 0 { parts.append("\(activity.lightStops) at traffic lights") }
+        if activity.roadCrossings > 0 { parts.append(activity.roadCrossings == 1 ? "1 road crossing" : "\(activity.roadCrossings) road crossings") }
+        return parts.joined(separator: " · ")
+    }
+
     private func pacingSection(_ pacing: MobilePacing) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             SectionHeading(title: "Splits")
             Text("Split times include pauses.")
-                .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 8)
+                .font(.subheadline).foregroundStyle(Color.quiet).padding(.vertical, 8)
             if !pacing.fastestFiveKM.isEmpty { row("Fastest 5 km", pacing.fastestFiveKM) }
             if !pacing.finishChange.isEmpty {
                 Text(pacing.finishChange).font(.headline).padding(.top, 10)
-                Text(pacing.finishDetail).font(.subheadline).foregroundStyle(.secondary)
+                Text(pacing.finishDetail).font(.subheadline).foregroundStyle(Color.quiet)
             }
             ForEach(Array((pacing.splits ?? []).enumerated()), id: \.offset) { index, split in
                 if index > 0 { Divider() }
@@ -198,12 +219,27 @@ struct ActivityDetailView: View {
                         if split.fastest { Text("Fastest").font(.subheadline.weight(.medium)) }
                     }
                     Text("\(split.distance) · \(split.duration) · \(split.speed)").monospacedDigit()
-                    if split.hasPower { Text(split.power).font(.subheadline).foregroundStyle(.secondary) }
-                    if split.hasHeartRate { Text(split.heartRate).font(.subheadline).foregroundStyle(.secondary) }
+                    if split.hasPower { Text(split.power).font(.subheadline).foregroundStyle(Color.quiet) }
+                    if split.hasHeartRate { Text(split.heartRate).font(.subheadline).foregroundStyle(Color.quiet) }
                 }
                 .padding(.vertical, 12)
             }
         }
+    }
+}
+
+private struct StopMarker: View {
+    let number: Int
+    @ScaledMetric(relativeTo: .caption) private var size = 18
+
+    var body: some View {
+        // Scales with text size, but stays small enough not to hide the route.
+        let diameter = min(size, 32)
+        Text("\(number)")
+            .font(.system(size: diameter * 0.58, weight: .semibold))
+            .foregroundStyle(Color(uiColor: .systemBackground))
+            .frame(width: diameter, height: diameter)
+            .background(Color.primary, in: Circle())
     }
 }
 
@@ -234,12 +270,12 @@ private struct RouteMap: View {
                     MapPolyline(coordinates: path)
                         .stroke(Color(uiColor: .systemBackground), style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     MapPolyline(coordinates: path)
-                        .stroke(.primary, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(selected.tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 }
                 ForEach(Array(selected.validPoints.enumerated()), id: \.offset) { _, point in
                     Annotation(point.label ?? selected.title, coordinate: CLLocationCoordinate2D(latitude: point.lat, longitude: point.lon)) {
                         Circle().fill(Color(uiColor: .systemBackground))
-                            .overlay(Circle().stroke(.primary, lineWidth: 3))
+                            .overlay(Circle().stroke(selected.tint, lineWidth: 3))
                             .frame(width: 14, height: 14)
                     }
                 }
@@ -248,8 +284,7 @@ private struct RouteMap: View {
             ForEach(Array((selected == nil ? detail.stops : []).enumerated()), id: \.offset) { index, stop in
                 if RoutePoint(lat: stop.lat, lon: stop.lon).isValid {
                     Annotation("Stop \(index + 1)", coordinate: CLLocationCoordinate2D(latitude: stop.lat, longitude: stop.lon)) {
-                        Text("\(index + 1)").font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color(uiColor: .systemBackground)).frame(width: 16, height: 16).background(Color.primary, in: Circle())
+                        StopMarker(number: index + 1)
                             .accessibilityLabel("Stop \(index + 1), \(stop.duration)")
                     }
                     .annotationTitles(.hidden)
@@ -257,7 +292,8 @@ private struct RouteMap: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
-        .grayscale(1)
+        // Grey until a fact is selected; the filter would also grey out the fact.
+        .grayscale(selected == nil ? 1 : 0)
         .onAppear { position = selected?.cameraPosition ?? .automatic }
         .onChange(of: selected?.id) { _, _ in
             withAnimation(reduceMotion ? nil : .default) { position = selected?.cameraPosition ?? .automatic }

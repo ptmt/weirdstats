@@ -84,14 +84,20 @@ final class RideTestServer {
             ["lat": 52.503, "lon": 13.410], ["lat": 52.502, "lon": 13.405],
             ["lat": 52.500, "lon": 13.400]
         ] : []
-        return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": "2025-01-02T12:00:00Z", "distance": "1 km", "duration": "5m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": Array(route.prefix(4))]]]
+        return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": "2025-01-02T12:00:00Z", "distance": "1 km", "duration": "5m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "processing_status": id == 43 ? "maps_error" : "", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": Array(route.prefix(4))]]]
     }
     static func body(path: String, feedIDs: [Int] = [42, 43]) -> String {
         let object: [String: Any]
         if path == "/api/mobile/me" {
             object = ["user_id": 1, "connected": true, "athlete": ["id": 1, "name": "UI test account"], "activities_url": "/api/mobile/activities"]
         } else if path == "/api/mobile/activities/42" || path == "/api/mobile/activities/43" {
-            object = ["activity": activity(path.hasSuffix("42") ? 42 : 43), "stops": [], "stats_status": "available", "stop_total": "0s"]
+            // Ride 42 has enough stops to make its page scroll.
+            let stops: [[String: Any]] = path.hasSuffix("42") ? (0..<6).map {
+                ["lat": 52.500 + Double($0) * 0.001, "lon": 13.400, "start_seconds": $0 * 40, "duration": "12s", "duration_seconds": 12, "has_traffic_light": true, "has_road_crossing": false]
+            } : []
+            var ride = activity(path.hasSuffix("42") ? 42 : 43)
+            ride["stop_count"] = stops.count
+            object = ["activity": ride, "stops": stops, "stats_status": "available", "stop_total": "\(stops.count * 12)s"]
         } else if path.contains("year=") {
             let components = URLComponents(string: "http://fixture\(path)")
             let year = Int(components?.queryItems?.first(where: { $0.name == "year" })?.value ?? "") ?? 2024

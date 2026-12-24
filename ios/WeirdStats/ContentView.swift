@@ -54,7 +54,7 @@ private struct ActivitiesView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Label(failure.title, systemImage: failure.systemImage).font(.subheadline.weight(.semibold))
                                 Text("\(failure.detail) Your loaded activities are still available.")
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(Color.quiet)
                                     .fixedSize(horizontal: false, vertical: true)
                                 retryButton(failure)
                             }
@@ -71,10 +71,10 @@ private struct ActivitiesView: View {
                         }
                         if model.nextCursor != nil {
                             Button { Task { await model.loadMore() } } label: {
-                                Text("Load older activities").font(.headline).padding(.vertical, 20).frame(maxWidth: .infinity)
-                            }.buttonStyle(.plain).disabled(isBusy)
+                                Text("Load older activities").frame(maxWidth: .infinity, minHeight: 32)
+                            }.buttonStyle(.bordered).disabled(isBusy).padding(.vertical, 20)
                         }
-                    }.padding(.horizontal, 20)
+                    }.padding(.horizontal, 16)
                 }
             }
             // SwiftUI can cancel its refresh task when published loading state redraws
@@ -104,10 +104,22 @@ private struct ActivityCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var counts: String {
-        let stops = activity.stopCount == 1 ? "1 stop" : "\(activity.stopCount) stops"
-        let facts = activity.detectedFactCount == 1 ? "1 fact" : "\(activity.detectedFactCount) facts"
-        return "\(stops) · \(facts)"
+    /// Zero counts say nothing, so leave them out.
+    private var counts: String? {
+        var parts: [String] = []
+        if activity.stopCount > 0 { parts.append(activity.stopCount == 1 ? "1 stop" : "\(activity.stopCount) stops") }
+        let shown = activity.highlight == nil ? 0 : 1
+        let facts = activity.detectedFactCount - shown
+        if facts > 0 { parts.append("\(facts) \(shown > 0 ? "more " : "")\(facts == 1 ? "fact" : "facts")") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var statusLine: String? {
+        // "Virtual ride" in the heading already explains a missing route.
+        let isVirtual = activity.type.lowercased().contains("virtual")
+        let route = activity.coordinates.count < 2 && !isVirtual ? activity.routeMessage : nil
+        let parts = [counts, route].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var body: some View {
@@ -121,13 +133,33 @@ private struct ActivityCard: View {
                 ActivityHeading(activity: activity)
                 VStack(alignment: .leading, spacing: 4) {
                     ActivityMetrics(activity: activity)
+                    if let fact = activity.highlight {
+                        Label {
+                            Text(fact.badgeLabel.map { "\(fact.title) · \($0)" } ?? "\(fact.title): \(fact.summary)")
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        } icon: {
+                            Image(systemName: fact.symbol).foregroundStyle(fact.tint)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.vertical, 2)
+                        .accessibilityIdentifier("activity-highlight-\(activity.id)")
+                    }
                     Group {
-                        Text(counts)
-                        if let label = activity.processingLabel { Text(label) }
-                        if coordinates.count < 2 { Text(activity.routeMessage) }
+                        if statusLine != nil || activity.mapStatusSymbol != nil {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                if let statusLine { Text(statusLine) }
+                                if let symbol = activity.mapStatusSymbol {
+                                    Image(systemName: symbol)
+                                        .font(.caption)
+                                        .accessibilityLabel(activity.processingLabel ?? "")
+                                        .accessibilityIdentifier("map-status-\(activity.id)")
+                                }
+                            }
+                        }
+                        if activity.mapStatusSymbol == nil, let label = activity.processingLabel { Text(label) }
                     }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -201,20 +233,46 @@ private struct YearView: View {
             .accessibilityIdentifier("annual-effort")
     }
 
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                yearPicker
+                Spacer(minLength: 12)
+                if let history = model.history, history.year == year { annualTotal(history) }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                yearPicker
+                if let history = model.history, history.year == year { annualTotal(history) }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
+    }
+
+    /// The current year opens on this month; past years open on January.
+    private var openingMonth: Int {
+        let today = Calendar.current.dateComponents([.year, .month], from: Date())
+        return today.year == year ? today.month ?? 1 : 1
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            calendar
+                .safeAreaInset(edge: .top, spacing: 0) { header }
+                .onChange(of: model.history?.year, initial: true) { _, loaded in
+                    guard loaded == year else { return }
+                    // Wait for the months to be laid out before scrolling to one.
+                    Task { proxy.scrollTo("month-\(openingMonth)", anchor: .top) }
+                }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var calendar: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 24) {
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        yearPicker
-                        Spacer(minLength: 12)
-                        if let history = model.history, history.year == year { annualTotal(history) }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        yearPicker
-                        if let history = model.history, history.year == year { annualTotal(history) }
-                    }
-                }
                 if model.isLoadingHistory && model.history?.year != year { ProgressView("Loading year…").frame(maxWidth: .infinity).padding() }
                 if !model.historyError.isEmpty { ErrorNotice(message: model.historyError) { await model.loadHistory(year: year) } }
                 if let history = model.history, history.year == year {
@@ -226,7 +284,7 @@ private struct YearView: View {
                                 ForEach(0..<7) { index in
                                     let weekday = (index + 1) % 7
                                     Text(Calendar(identifier: .gregorian).veryShortWeekdaySymbols[weekday])
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.caption).foregroundStyle(Color.quiet)
                                         .frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.5)
                                         .accessibilityLabel(Calendar(identifier: .gregorian).weekdaySymbols[weekday])
                                 }
@@ -253,17 +311,24 @@ private struct YearView: View {
                                 Text(selectedDay.tooltip).font(.callout)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("selected-day-effort")
+                                if selectedDay.level > 0 {
+                                    NavigationLink { DayActivitiesView(day: selectedDay) } label: {
+                                        Label("View activities", systemImage: "list.bullet")
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityIdentifier("selected-day-activities")
+                                }
                             }
                         }
+                        .id("month-\(month.id)")
                     }
                 } else if !model.isLoadingHistory && model.historyError.isEmpty {
                     ContentUnavailableView("No history loaded", systemImage: "calendar")
                         .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
                 }
-            }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 88)
+            }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 88)
         }
         .accessibilityIdentifier("year-calendar")
-        .toolbar(.hidden, for: .navigationBar)
         .task(id: year) { selectedDay = nil; await model.loadHistory(year: year) }
         .refreshable { await Task { await model.loadHistory(year: year) }.value }
     }
@@ -278,6 +343,55 @@ private struct YearView: View {
         guard let day, day.inRange else { return .secondary }
         let threshold = colorScheme == .dark ? 5 : 6
         return day.level >= threshold ? Color(uiColor: .systemBackground) : .primary
+    }
+}
+
+private struct DayActivitiesView: View {
+    let day: HistoryDay
+    @EnvironmentObject private var model: AppModel
+    @State private var activities: [MobileActivity]?
+    @State private var failed = false
+
+    private var title: String {
+        guard let date = try? Date("\(day.date)T12:00:00Z", strategy: .iso8601) else { return day.date }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if failed {
+                    ErrorNotice(message: "This day’s activities couldn’t be loaded.") { await load() }
+                } else if let activities {
+                    if activities.isEmpty {
+                        ContentUnavailableView("No activities to show", systemImage: "calendar")
+                    }
+                    ForEach(activities) { activity in
+                        NavigationLink { ActivityDetailView(activityID: activity.id) } label: { ActivityCard(activity: activity) }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("day-activity-\(activity.id)")
+                        Divider()
+                    }
+                } else {
+                    ProgressView("Loading activities…").padding(40)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if activities == nil { await load() } }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        do {
+            activities = try await model.fetchDay(day.date)
+            failed = false
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
+            failed = activities == nil
+        }
     }
 }
 
@@ -308,9 +422,10 @@ private struct FactsView: View {
                 }
             }
             if model.activities.contains(where: { $0.factsStatus == "error" }) { Text("Some facts could not be loaded. Pull to refresh.").foregroundStyle(.red) }
-            if model.activities.contains(where: { $0.factsStatus == "pending" }) { Text("Some activities are still waiting for fact processing. Check Profile for import status.").font(.caption).foregroundStyle(.secondary) }
-            if model.activities.contains(where: { $0.factsStatus == nil }) { Text("This server does not provide collected facts yet. A backend update is required.").font(.caption).foregroundStyle(.secondary) }
-            if model.nextCursor != nil { Button("Load older activities and facts") { Task { await model.loadMore() } }.disabled(model.isLoading) }
+            if model.activities.contains(where: { $0.factsStatus == "pending" }) { Text("Some activities are still waiting for fact processing. Check Profile for import status.").font(.caption).foregroundStyle(Color.quiet) }
+            if model.activities.contains(where: { $0.factsStatus == nil }) { Text("This server does not provide collected facts yet. A backend update is required.").font(.caption).foregroundStyle(Color.quiet) }
+            if model.nextCursor != nil { Button { Task { await model.loadMore() } } label: { Text("Load older activities and facts").frame(maxWidth: .infinity, minHeight: 32) }
+                .buttonStyle(.bordered).disabled(model.isLoading).listRowSeparator(.hidden) }
         }
         .listStyle(.plain)
         .navigationTitle("Facts")
@@ -321,6 +436,8 @@ private struct FactsView: View {
 
 private struct ProfileView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var isConfirmingSignOut = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var body: some View {
         List {
             Section {
@@ -330,20 +447,29 @@ private struct ProfileView: View {
                 SectionHeading(title: "Account")
             }
             Section {
-                Button("Sync with Strava") { Task { await model.syncWithStrava() } }.disabled(model.isSyncing || model.isLoading)
+                Button { Task { await model.syncWithStrava() } } label: {
+                    HStack {
+                        // Large text needs the full width.
+                        if !dynamicTypeSize.isAccessibilitySize { Image(systemName: "arrow.triangle.2.circlepath").accessibilityHidden(true) }
+                        Text("Sync with Strava").multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 12)).listRowSeparator(.hidden).disabled(model.isSyncing || model.isLoading)
                 if model.isSyncing { ProgressView("Requesting Strava sync…") }
                 if let sync = model.syncStatus {
                     Text(sync.message)
-                    Text("\(sync.completed) imported and analyzed · \(sync.pending) waiting").foregroundStyle(.secondary)
+                    Text("\(sync.completed) imported and analyzed · \(sync.pending) waiting").foregroundStyle(Color.quiet)
                     if sync.failed + sync.blocked > 0 {
                         Text("\(sync.failed) import failures · \(sync.blocked) blocked").font(.subheadline)
                     }
-                    if sync.mapFailed + sync.mapBlocked > 0 { Text("\(sync.mapFailed + sync.mapBlocked) optional map details unavailable").font(.caption) }
+                    if sync.mapFailed + sync.mapBlocked > 0 { Label("\(sync.mapFailed + sync.mapBlocked)", systemImage: "mappin.slash").font(.caption).foregroundStyle(Color.quiet)
+                        .accessibilityLabel("\(sync.mapFailed + sync.mapBlocked) activities without optional map details") }
                     if sync.publishingFailed + sync.publishingBlocked > 0 { Text("\(sync.publishingFailed + sync.publishingBlocked) publishing updates need attention").font(.caption) }
                     if let next = sync.nextRunAt { Text("Next attempt: \(Date(timeIntervalSince1970: TimeInterval(next)).formatted())").font(.caption) }
                     ForEach(sync.errors) { error in Text("\(error.message) Reference #\(error.jobID)").font(.caption) }
-                    if sync.blocked + sync.publishingBlocked + sync.mapBlocked > 0 { Button("Reconnect Strava") { Task { await model.signIn() } }.disabled(model.isAuthenticating) }
-                    if sync.canRetryWork { Button("Retry failed work") { Task { await model.retryActivities() } } }
+                    if sync.blocked + sync.publishingBlocked + sync.mapBlocked > 0 { Button("Reconnect Strava") { Task { await model.signIn() } }.buttonStyle(.bordered).disabled(model.isAuthenticating) }
+                    if sync.canRetryWork { Button("Retry failed work") { Task { await model.retryActivities() } }.buttonStyle(.bordered) }
                 }
             } header: {
                 SectionHeading(title: "Activity import")
@@ -351,7 +477,14 @@ private struct ProfileView: View {
             if !model.errorMessage.isEmpty {
                 Section { ErrorNotice(message: model.errorMessage) { await model.refresh() } }
             }
-            Section { Button("Sign Out", role: .destructive) { model.signOut() } }
+            Section {
+                Button("Sign Out", role: .destructive) { isConfirmingSignOut = true }
+                    .confirmationDialog("Sign out of WeirdStats?", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
+                        Button("Sign Out", role: .destructive) { model.signOut() }
+                    } message: {
+                        Text("You’ll need to connect Strava again to see your activities.")
+                    }
+            }
         }
         .listStyle(.plain)
         .navigationTitle("Profile")
@@ -367,7 +500,7 @@ private struct ErrorNotice: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Couldn’t refresh", systemImage: "exclamationmark.triangle").font(.headline)
             Text(message).font(.caption).fixedSize(horizontal: false, vertical: true)
-            Button("Try again") { Task { await retry() } }
+            Button("Try again") { Task { await retry() } }.buttonStyle(.bordered)
         }.foregroundStyle(.red).padding(.vertical, 8)
     }
 }

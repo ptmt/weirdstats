@@ -99,3 +99,30 @@ import XCTest
 }
 
 let detailJSON = #"{"activity":{"id":42,"name":"Test ride","type":"Ride","type_label":"Ride","start_time":"2025-01-02T12:00:00Z","distance":"1 km","duration":"5m","stop_count":1,"light_stops":0,"road_crossings":0,"detected_fact_count":1,"route":[{"lat":52,"lon":13},{"lat":52.01,"lon":13.01}],"route_status":"available","facts_status":"available","facts":[{"id":"segment","kind":"segment","title":"Segment","summary":"Stored evidence","path":[{"lat":52,"lon":13},{"lat":52.01,"lon":13.01}]}]},"stats_status":"available","stop_total":"12s","average_heart_rate":141,"stops":[{"lat":52,"lon":13,"start_seconds":100,"duration":"12s","duration_seconds":12,"has_traffic_light":false,"has_road_crossing":false}],"pacing":{"Distance":"1 km","FastestFiveKM":"","FastestFiveFrom":"","FinishChange":"","FinishDetail":"","FastestSplit":"","Splits":[{"Label":"First quarter","Distance":"250 m","Duration":"1m","Speed":"20 km/h","Power":"","HeartRate":"","HasPower":false,"HasHeartRate":false,"Fastest":true}]}}"#
+
+final class FeedFactTests: XCTestCase {
+    private func activity(_ facts: String, start: String = "2025-01-02T12:00:00Z", status: String = "") throws -> MobileActivity {
+        let json = #"{"id":1,"name":"Ride","type":"Ride","type_label":"Ride","start_time":"\#(start)","distance":"1 km","duration":"5m","stop_count":0,"light_stops":0,"road_crossings":0,"detected_fact_count":1,"processing_status":"\#(status)","facts":[\#(facts)]}"#
+        return try JSONDecoder().decode(MobileActivity.self, from: Data(json.utf8))
+    }
+    private func fact(_ id: String, badge: String = "") -> String {
+        ##"{"id":"\##(id)","kind":"segment","title":"\##(id)","summary":"s","color":"#f59e0b","badge_label":"\##(badge)"}"##
+    }
+
+    func testHighlightPrefersRecordsThenUnusualFactsAndSkipsStopSummary() throws {
+        let plain = [fact("longest_segment"), fact("coffee_stop"), fact("stop_summary")].joined(separator: ",")
+        XCTAssertEqual(try activity(plain).highlight?.id, "coffee_stop")
+        XCTAssertEqual(try activity(plain + "," + fact("road_crossings", badge: "2026 best")).highlight?.id, "road_crossings")
+        XCTAssertNil(try activity(fact("stop_summary")).highlight)
+    }
+
+    func testMapStatusUsesIconOnly() throws {
+        XCTAssertEqual(try activity("", status: "maps_error").mapStatusSymbol, "mappin.slash")
+        XCTAssertNil(try activity("", status: "analysis_error").mapStatusSymbol)
+    }
+
+    func testDayCheckRejectsActivitiesFromServersWithoutDayFilter() throws {
+        XCTAssertTrue(try activity("").isNear(day: "2025-01-02"))
+        XCTAssertFalse(try activity("", start: "2025-01-09T12:00:00Z").isNear(day: "2025-01-02"))
+    }
+}

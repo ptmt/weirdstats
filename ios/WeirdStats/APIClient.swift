@@ -164,10 +164,11 @@ final class APIClient {
         return try await perform(request, as: MobileMe.self)
     }
 
-    func fetchActivities(baseURL: URL, accessToken: String, limit: Int, before: String? = nil, year: Int? = nil) async throws -> MobileActivities {
+    func fetchActivities(baseURL: URL, accessToken: String, limit: Int, before: String? = nil, year: Int? = nil, day: String? = nil) async throws -> MobileActivities {
         var components = URLComponents(url: baseURL.appending(path: "/api/mobile/activities"), resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "limit", value: String(limit))]
         if let year { components?.queryItems?.append(URLQueryItem(name: "year", value: String(year))) }
+        if let day { components?.queryItems?.append(URLQueryItem(name: "day", value: day)) }
         if let before {
             components?.queryItems?.append(URLQueryItem(name: "before", value: before))
         }

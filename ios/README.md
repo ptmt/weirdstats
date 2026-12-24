@@ -176,7 +176,8 @@ populated route rendering still need account-backed manual verification.
 
 The signed-in app has four independent navigation stacks: **Activities**, **Year**,
 **Facts**, and **Profile**. The last tab and selected year persist locally and reset
-on sign-out. Activities supports native pull-to-refresh and cursor-based loading
+on sign-out. Sign-out asks for confirmation. The current year opens on this month, and a
+day with effort links to its activities (`GET /api/mobile/activities?day=YYYY-MM-DD`). Activities supports native pull-to-refresh and cursor-based loading
 of older activities, without a standalone refresh/sync toolbar button or routine
 refresh status rows. Profile contains account/server, explicit Strava import,
 import diagnostics, reconnect/retry controls and sign-out; its redundant reload
@@ -222,6 +223,10 @@ TestFlight release evidence is recorded in `refresh-cleanup-verification.md`.
   grow vertically without horizontal scrolling. The same server function
   owns timezone, normalized effort/moving-hour fallback, future-day handling and
   intensity levels. It does not aggregate only the currently loaded feed page.
+- Colour is reserved for facts: each uses the colour stored by the server, in the
+  feed, lists and on the route map. A feed card shows one fact, preferring records,
+  then coffee stops and landmarks. Optional map lookups that are pending or failed
+  show only a small icon.
 - Facts displays actual cached detected facts grouped by source activity. Older
   pages can be loaded explicitly; this is a progressively loaded collection, not
   a claimed account-wide total. Pending processing, unavailable legacy support

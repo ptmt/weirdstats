@@ -162,7 +162,7 @@ final class NavigationTests: XCTestCase {
         app.buttons["activity-card-43"].tap()
         XCTAssertTrue(app.staticTexts["No GPS route recorded"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Test ride 43"].exists)
-        XCTAssertFalse(app.buttons["Show on map"].exists)
+        XCTAssertFalse(app.buttons["detail-fact-segment"].exists, "Facts cannot be mapped without GPS")
         save(app, "06-test-fixture-detail-no-gps")
         app.tabBars.buttons["Facts"].tap()
         save(app, "facts-by-activity")
@@ -172,8 +172,13 @@ final class NavigationTests: XCTestCase {
         let mappedFact = app.descendants(matching: .any)["mapped-fact"]
         XCTAssertTrue(mappedFact.waitForExistence(timeout: 5))
         XCTAssertEqual(mappedFact.label, "Stored test segment")
-        XCTAssertTrue(app.buttons["Hide on map"].exists)
         save(app, "fact-on-map")
+        app.buttons["Show whole route"].tap()
+        XCTAssertTrue(mappedFact.waitForNonExistence(timeout: 3))
+        let row = app.buttons["detail-fact-segment"]
+        if !row.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        row.tap()
+        XCTAssertTrue(mappedFact.waitForExistence(timeout: 3))
     }
 
     func testSwipingOverDetailMapScrollsPageAndMapOpensFullScreen() throws {
@@ -196,6 +201,23 @@ final class NavigationTests: XCTestCase {
         XCTAssertLessThan(map.frame.minY, before - 20, "A swipe that starts on the map must scroll the page")
     }
 
+    func testFeedShowsBestFactAndMapIconAndSignOutAsksFirst() throws {
+        let server = try RideTestServer()
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-server", server.url, "--ui-test-token", "test-only"]
+        app.launch()
+        app.tabBars.buttons["Activities"].tap()
+        let card = app.buttons["activity-card-43"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.label.contains("Stored test segment"))
+        XCTAssertFalse(card.label.contains("0 stops"))
+        XCTAssertFalse(app.staticTexts["Map details unavailable"].exists)
+        app.tabBars.buttons["Profile"].tap()
+        app.buttons["Sign Out"].tap()
+        XCTAssertTrue(app.staticTexts["Sign out of WeirdStats?"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.tabBars.buttons["Profile"].exists)
+    }
+
     func testYearMonthsScrollVerticallyAndDaysUseServerEffort() throws {
         try verifyYearCalendar(accessibilityText: false)
     }
@@ -214,7 +236,14 @@ final class NavigationTests: XCTestCase {
         }
         app.launch()
         app.tabBars.buttons["Year"].tap()
-        XCTAssertTrue(app.staticTexts["year-month-1"].waitForExistence(timeout: 10))
+        let thisMonth = Calendar.current.component(.month, from: Date())
+        let thisYear = String(Calendar.current.component(.year, from: Date()))
+        // The selected year persists between launches, so an earlier run may have left another one.
+        XCTAssertTrue(app.buttons["year-picker"].waitForExistence(timeout: 10))
+        app.buttons["year-picker"].tap()
+        app.buttons[thisYear].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["year-month-\(thisMonth)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["year-month-\(thisMonth)"].isHittable, "The current year opens on this month")
         app.buttons["year-picker"].tap()
         app.buttons["2024"].tap()
         XCTAssertTrue(app.buttons["year-day-2024-01-01"].waitForExistence(timeout: 10))
@@ -265,6 +294,12 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["year-day-2025-01-01"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["selected-day-effort"].exists)
         XCTAssertEqual(app.staticTexts["annual-effort"].label, "3.0 effort hours")
+        if !accessibilityText {
+            app.buttons["year-day-2025-01-02"].tap()
+            app.buttons["selected-day-activities"].tap()
+            XCTAssertTrue(app.buttons["day-activity-42"].waitForExistence(timeout: 5))
+            save(app, "day-activities")
+        }
         app.tabBars.buttons["Activities"].tap()
         XCTAssertTrue(app.navigationBars["Activities"].exists)
     }

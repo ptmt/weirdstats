@@ -441,6 +441,17 @@ final class AppModel: ObservableObject {
         return result
     }
 
+    /// Activities that started on one calendar day ("2026-12-20").
+    func fetchDay(_ date: String) async throws -> [MobileActivity] {
+        guard isSignedIn, let baseURL = normalizedBaseURL(), let token = accessToken else { throw APIError.server(401, "Sign in to view this day.") }
+        let generation = sessionGeneration
+        do {
+            let feed = try await apiClient.fetchActivities(baseURL: baseURL, accessToken: token, limit: 100, day: date)
+            guard generation == sessionGeneration, !Task.isCancelled else { throw CancellationError() }
+            return feed.activities.filter { $0.isNear(day: date) }
+        } catch { _ = revoked(error, generation); throw error }
+    }
+
     func handleOpenURL(_ url: URL) {
         authBroker.handleIncomingURL(url)
     }

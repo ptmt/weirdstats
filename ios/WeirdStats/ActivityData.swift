@@ -12,6 +12,7 @@ struct MobileFact: Codable, Identifiable {
     let title: String
     let summary: String
     let badgeLabel: String?
+    let color: String?
     let path: [RoutePoint]?
     let points: [FactPoint]?
     struct FactPoint: Codable {
@@ -20,7 +21,7 @@ struct MobileFact: Codable, Identifiable {
         let label: String?
     }
     private enum CodingKeys: String, CodingKey {
-        case id, kind, title, summary, path, points
+        case id, kind, title, summary, path, points, color
         case badgeLabel = "badge_label"
     }
 }
