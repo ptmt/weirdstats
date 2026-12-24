@@ -125,4 +125,25 @@ final class FeedFactTests: XCTestCase {
         XCTAssertTrue(try activity("").isNear(day: "2025-01-02"))
         XCTAssertFalse(try activity("", start: "2025-01-09T12:00:00Z").isNear(day: "2025-01-02"))
     }
+
+    func testActivitiesGroupByLocalDayWithRelativeTitles() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 2 * 3600)!
+        calendar.locale = Locale(identifier: "en_US")
+        let now = try Date("2026-01-08T12:00:00Z", strategy: .iso8601)
+        // 22:30 UTC on the 7th is already the 8th at UTC+2.
+        let feed = try ["2026-01-08T09:00:00Z", "2026-01-07T22:30:00Z", "2026-01-07T09:00:00Z", "2026-01-05T09:00:00Z", "2025-12-20T09:00:00Z"]
+            .map { try activity("", start: $0) }
+        let groups = DayGroup.make(feed, now: now, calendar: calendar)
+        XCTAssertEqual(groups.map(\.activities.count), [2, 1, 1, 1])
+        XCTAssertEqual(groups.prefix(3).map(\.title), ["Today", "Yesterday", "Monday"])
+        XCTAssertTrue(groups[3].title.contains("2025"))
+    }
+
+    func testMetricsAreOptionalForOlderServers() throws {
+        let old = try activity("")
+        XCTAssertTrue(old.effortMetrics.isEmpty)
+        XCTAssertNil(old.climb)
+        XCTAssertEqual(old.sizeMetrics, ["1 km", "5m"])
+    }
 }

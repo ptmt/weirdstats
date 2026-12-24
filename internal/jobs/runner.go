@@ -203,6 +203,9 @@ func (r *Runner) handleSyncSince(ctx context.Context, job storage.Job) error {
 		return r.markJobRetry(ctx, job, cursor, err)
 	}
 
+	if err := r.storeElevations(ctx, job.UserID, activities); err != nil {
+		return err
+	}
 	var children []storage.Job
 	for _, activity := range activities {
 		body, _ := json.Marshal(ProcessActivityPayload{ActivityID: activity.ID, UserID: payload.UserID})
@@ -225,6 +228,21 @@ func (r *Runner) handleSyncSince(ctx context.Context, job storage.Job) error {
 	}
 	cursorJSON, _ := json.Marshal(cursor)
 	return r.Store.EnqueueSyncPage(ctx, job, children, string(cursorJSON), status, time.Now().Add(2*time.Second))
+}
+
+// storeElevations backfills climb on known activities from a listing page, which
+// saves refetching each one.
+func (r *Runner) storeElevations(ctx context.Context, userID int64, activities []strava.ActivitySummary) error {
+	gains := make(map[int64]float64, len(activities))
+	for _, activity := range activities {
+		if activity.ElevationGain > 0 {
+			gains[activity.ID] = activity.ElevationGain
+		}
+	}
+	if len(gains) == 0 {
+		return nil
+	}
+	return r.Store.UpdateActivityElevations(ctx, userID, gains)
 }
 
 func (r *Runner) handleSyncLatest(ctx context.Context, job storage.Job) error {
@@ -271,6 +289,9 @@ func (r *Runner) handleSyncLatest(ctx context.Context, job storage.Job) error {
 	activities, err := client.ListActivities(workCtx, time.Unix(cursor.AfterUnix, 0), time.Unix(cursor.BeforeUnix, 0), cursor.Page, perPage)
 	if err != nil {
 		return r.markJobRetry(ctx, job, SyncSinceCursor{}, err)
+	}
+	if err := r.storeElevations(ctx, job.UserID, activities); err != nil {
+		return err
 	}
 	var children []storage.Job
 	for _, activity := range activities {

@@ -13,9 +13,67 @@ extension MobileActivity {
         return "No GPS route recorded"
     }
 
+    var startDate: Date? { try? Date(startTime, strategy: .iso8601) }
+
     var dateLabel: String {
-        guard let date = try? Date(startTime, strategy: .iso8601) else { return startTime }
-        return date.formatted(date: .abbreviated, time: .shortened)
+        startDate?.formatted(date: .abbreviated, time: .shortened) ?? startTime
+    }
+
+    var dayLabel: String { startDate.map { DayGroup.title(for: $0) } ?? startTime }
+
+    var typeSymbol: String {
+        let type = type.lowercased()
+        if type.contains("ride") { return "bicycle" }
+        if type.contains("run") { return "figure.run" }
+        if type.contains("swim") { return "figure.pool.swim" }
+        if type.contains("ski") { return "figure.skiing.crosscountry" }
+        switch type {
+        case "walk": return "figure.walk"
+        case "hike": return "figure.hiking"
+        case "weighttraining": return "dumbbell.fill"
+        default: return "figure.mixed.cardio"
+        }
+    }
+
+    /// How hard and fast it was. Empty when the activity has neither speed nor power.
+    var effortMetrics: [String] { [speed, power].compactMap { $0 }.filter { !$0.isEmpty } }
+    /// How big it was. Climb is drawn separately because it needs a symbol.
+    var sizeMetrics: [String] { [distance, duration].filter { !$0.isEmpty } }
+}
+
+/// Consecutive activities from one local day, so the day is named once for all of them.
+struct DayGroup: Identifiable {
+    let id: String
+    let title: String
+    private(set) var activities: [MobileActivity]
+
+    static func make(_ activities: [MobileActivity], now: Date = Date(), calendar: Calendar = .current) -> [DayGroup] {
+        var groups: [DayGroup] = []
+        var currentDay: Date?
+        for activity in activities {
+            let day = activity.startDate.map { calendar.startOfDay(for: $0) }
+            if let day, day == currentDay {
+                groups[groups.count - 1].activities.append(activity)
+            } else {
+                let title = activity.startDate.map { Self.title(for: $0, now: now, calendar: calendar) } ?? activity.startTime
+                groups.append(DayGroup(id: "\(activity.id)", title: title, activities: [activity]))
+            }
+            currentDay = day
+        }
+        return groups
+    }
+
+    /// Today, Yesterday, a weekday within the last week, then a date. The year only
+    /// appears once it differs from the current one.
+    static func title(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days == 0 { return "Today" }
+        if days == 1 { return "Yesterday" }
+        var style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
+        if (2...6).contains(days) { return date.formatted(style.weekday(.wide)) }
+        style = style.weekday(.abbreviated).day().month(.abbreviated)
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        return date.formatted(sameYear ? style : style.year())
     }
 }
 
@@ -113,11 +171,13 @@ struct SectionHeading: View {
 
 struct ActivityHeading: View {
     let activity: MobileActivity
+    /// The detail page gives the exact time; lists only need the day.
+    var showsTime = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SectionHeading(title: activity.name)
-            Text("\(activity.typeLabel) · \(activity.dateLabel)")
+            Text("\(activity.typeLabel) · \(showsTime ? activity.dateLabel : activity.dayLabel)")
                 .font(.subheadline)
                 .foregroundStyle(Color.quiet)
         }
@@ -128,10 +188,29 @@ struct ActivityHeading: View {
 struct ActivityMetrics: View {
     let activity: MobileActivity
 
+    private var size: Text {
+        let text = Text(activity.sizeMetrics.joined(separator: " · "))
+        guard let climb = activity.climb, !climb.isEmpty else { return text }
+        return Text("\(text) · \(Image(systemName: "arrow.up.right")) \(climb)")
+    }
+
+    private var sizeLabel: String {
+        (activity.sizeMetrics + (activity.climb.map { ["\($0) climbed"] } ?? [])).joined(separator: ", ")
+    }
+
     var body: some View {
-        Text("\(activity.distance)  ·  \(activity.duration)")
-            .font(.headline.monospacedDigit())
-            .fixedSize(horizontal: false, vertical: true)
+        let effort = activity.effortMetrics
+        VStack(alignment: .leading, spacing: 2) {
+            // Speed and power lead. Without them, distance and time take their place.
+            if !effort.isEmpty {
+                Text(effort.joined(separator: " · ")).font(.headline.monospacedDigit())
+            }
+            size
+                .font(effort.isEmpty ? .headline.monospacedDigit() : .subheadline.monospacedDigit())
+                .foregroundStyle(effort.isEmpty ? Color.primary : Color.quiet)
+                .accessibilityLabel(sizeLabel)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -61,6 +62,9 @@ type mobileActivityView struct {
 	StartTime         string                `json:"start_time"`
 	Distance          string                `json:"distance"`
 	Duration          string                `json:"duration"`
+	Speed             string                `json:"speed,omitempty"`
+	Power             string                `json:"power,omitempty"`
+	Climb             string                `json:"climb,omitempty"`
 	StopCount         int                   `json:"stop_count"`
 	LightStops        int                   `json:"light_stops"`
 	RoadCrossings     int                   `json:"road_crossings"`
@@ -494,6 +498,17 @@ func buildMobileActivityView(activity storage.ActivityWithStats) mobileActivityV
 	_, detectedFactCount := splitStoredActivityDescription(activity.Description)
 	view := ActivityView{}
 	enrichActivityView(&view, activity.Activity)
+	// Leave out what an activity does not have, so the app shows no placeholders.
+	speed, power, climb := "", "", ""
+	if activity.Distance > 0 && activity.MovingTime > 0 {
+		speed = strings.TrimSpace(view.PaceValue + " " + view.PaceUnit)
+	}
+	if view.HasPower {
+		power = view.PowerValue + " " + view.PowerUnit
+	}
+	if gain := math.Round(activity.ElevationGain); gain > 0 {
+		climb = strconv.Itoa(int(gain)) + " m"
+	}
 	return mobileActivityView{
 		ID:                activity.ID,
 		Name:              activity.Name,
@@ -502,6 +517,9 @@ func buildMobileActivityView(activity storage.ActivityWithStats) mobileActivityV
 		StartTime:         activity.StartTime.Format("2006-01-02T15:04:05Z07:00"),
 		Distance:          formatDistance(activity.Distance),
 		Duration:          formatDuration(activity.MovingTime),
+		Speed:             speed,
+		Power:             power,
+		Climb:             climb,
 		StopCount:         activity.StopCount,
 		LightStops:        activity.TrafficLightStopCount,
 		RoadCrossings:     activity.RoadCrossingCount,

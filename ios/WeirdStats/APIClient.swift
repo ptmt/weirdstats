@@ -101,6 +101,10 @@ struct MobileActivity: Codable, Identifiable {
     let startTime: String
     let distance: String
     let duration: String
+    /// Average speed, or pace for runs and walks. Older servers send none of these three.
+    let speed: String?
+    let power: String?
+    let climb: String?
     let stopCount: Int
     let lightStops: Int
     let roadCrossings: Int
@@ -128,7 +132,7 @@ struct MobileActivity: Codable, Identifiable {
         case typeLabel = "type_label"
         case startTime = "start_time"
         case distance
-        case duration
+        case duration, speed, power, climb
         case stopCount = "stop_count"
         case lightStops = "light_stops"
         case roadCrossings = "road_crossings"

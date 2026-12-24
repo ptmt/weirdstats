@@ -30,6 +30,7 @@ type Activity struct {
 	Description        string
 	Distance           float64
 	MovingTime         int
+	ElevationGain      float64
 	AveragePower       float64
 	DeviceWatts        *bool
 	PowerSourceChecked bool
@@ -242,6 +243,7 @@ func (s *Store) InitSchema(ctx context.Context) error {
 		`ALTER TABLE strava_tokens ADD COLUMN athlete_name TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE activities ADD COLUMN distance REAL NOT NULL DEFAULT 0`,
 		`ALTER TABLE activities ADD COLUMN moving_time INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE activities ADD COLUMN elevation_gain REAL NOT NULL DEFAULT 0`,
 		`ALTER TABLE activities ADD COLUMN average_power REAL NOT NULL DEFAULT 0`,
 		`ALTER TABLE activities ADD COLUMN device_watts INTEGER`,
 		`ALTER TABLE activities ADD COLUMN power_source_checked INTEGER NOT NULL DEFAULT 0`,
@@ -274,6 +276,7 @@ CREATE TABLE IF NOT EXISTS activities (
 	description TEXT NOT NULL,
 	distance REAL NOT NULL DEFAULT 0,
 	moving_time INTEGER NOT NULL DEFAULT 0,
+	elevation_gain REAL NOT NULL DEFAULT 0,
 	average_power REAL NOT NULL DEFAULT 0,
 	device_watts INTEGER,
 	power_source_checked INTEGER NOT NULL DEFAULT 0,
@@ -432,6 +435,22 @@ func (s *Store) UpsertActivity(ctx context.Context, activity Activity, points []
 	return s.upsertActivityWithPoints(ctx, activity, points, true)
 }
 
+// UpdateActivityElevations fills in climb for activities already stored, keyed by
+// activity ID. IDs the user does not have are ignored.
+func (s *Store) UpdateActivityElevations(ctx context.Context, userID int64, gains map[int64]float64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for id, gain := range gains {
+		if _, err := tx.ExecContext(ctx, `UPDATE activities SET elevation_gain=? WHERE id=? AND user_id=? AND elevation_gain<>?`, gain, id, userID, gain); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) UpdateActivityPowerSource(ctx context.Context, userID, activityID int64, deviceWatts *bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -471,8 +490,8 @@ func (s *Store) upsertActivityWithPoints(ctx context.Context, activity Activity,
 	var res sql.Result
 	if allowUpsert && activity.ID != 0 {
 		res, err = tx.ExecContext(ctx, `
-INSERT INTO activities (id, user_id, type, name, start_time, description, distance, moving_time, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, photo_url, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO activities (id, user_id, type, name, start_time, description, distance, moving_time, elevation_gain, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, photo_url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
 	user_id = excluded.user_id,
 	type = excluded.type,
@@ -481,6 +500,7 @@ ON CONFLICT(id) DO UPDATE SET
 	description = excluded.description,
 	distance = excluded.distance,
 	moving_time = excluded.moving_time,
+	elevation_gain = excluded.elevation_gain,
 	average_power = excluded.average_power,
 	device_watts = excluded.device_watts,
 	power_source_checked = excluded.power_source_checked,
@@ -491,17 +511,17 @@ ON CONFLICT(id) DO UPDATE SET
 	hide_from_home = excluded.hide_from_home,
 	photo_url = excluded.photo_url,
 	updated_at = excluded.updated_at
-`, activity.ID, activity.UserID, activity.Type, activity.Name, activity.StartTime.Unix(), activity.Description, activity.Distance, activity.MovingTime, activity.AveragePower, activity.DeviceWatts, boolToInt(activity.PowerSourceChecked), activity.AthleteCount, activity.AverageHeartRate, activity.Visibility, boolToInt(activity.IsPrivate), boolToInt(activity.HideFromHome), activity.PhotoURL, time.Now().Unix())
+`, activity.ID, activity.UserID, activity.Type, activity.Name, activity.StartTime.Unix(), activity.Description, activity.Distance, activity.MovingTime, activity.ElevationGain, activity.AveragePower, activity.DeviceWatts, boolToInt(activity.PowerSourceChecked), activity.AthleteCount, activity.AverageHeartRate, activity.Visibility, boolToInt(activity.IsPrivate), boolToInt(activity.HideFromHome), activity.PhotoURL, time.Now().Unix())
 	} else if activity.ID != 0 {
 		res, err = tx.ExecContext(ctx, `
-INSERT INTO activities (id, user_id, type, name, start_time, description, distance, moving_time, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, photo_url, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`, activity.ID, activity.UserID, activity.Type, activity.Name, activity.StartTime.Unix(), activity.Description, activity.Distance, activity.MovingTime, activity.AveragePower, activity.DeviceWatts, boolToInt(activity.PowerSourceChecked), activity.AthleteCount, activity.AverageHeartRate, activity.Visibility, boolToInt(activity.IsPrivate), boolToInt(activity.HideFromHome), activity.PhotoURL, time.Now().Unix())
+INSERT INTO activities (id, user_id, type, name, start_time, description, distance, moving_time, elevation_gain, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, photo_url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`, activity.ID, activity.UserID, activity.Type, activity.Name, activity.StartTime.Unix(), activity.Description, activity.Distance, activity.MovingTime, activity.ElevationGain, activity.AveragePower, activity.DeviceWatts, boolToInt(activity.PowerSourceChecked), activity.AthleteCount, activity.AverageHeartRate, activity.Visibility, boolToInt(activity.IsPrivate), boolToInt(activity.HideFromHome), activity.PhotoURL, time.Now().Unix())
 	} else {
 		res, err = tx.ExecContext(ctx, `
-INSERT INTO activities (user_id, type, name, start_time, description, distance, moving_time, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, photo_url, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`, activity.UserID, activity.Type, activity.Name, activity.StartTime.Unix(), activity.Description, activity.Distance, activity.MovingTime, activity.AveragePower, activity.DeviceWatts, boolToInt(activity.PowerSourceChecked), activity.AthleteCount, activity.AverageHeartRate, activity.Visibility, boolToInt(activity.IsPrivate), boolToInt(activity.HideFromHome), activity.PhotoURL, time.Now().Unix())
+INSERT INTO activities (user_id, type, name, start_time, description, distance, moving_time, elevation_gain, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, photo_url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`, activity.UserID, activity.Type, activity.Name, activity.StartTime.Unix(), activity.Description, activity.Distance, activity.MovingTime, activity.ElevationGain, activity.AveragePower, activity.DeviceWatts, boolToInt(activity.PowerSourceChecked), activity.AthleteCount, activity.AverageHeartRate, activity.Visibility, boolToInt(activity.IsPrivate), boolToInt(activity.HideFromHome), activity.PhotoURL, time.Now().Unix())
 	}
 	if err != nil {
 		return 0, err
@@ -2116,6 +2136,7 @@ SELECT a.id,
 	a.description,
 	a.distance,
 	a.moving_time,
+	a.elevation_gain,
 	a.average_power,
 	a.average_heartrate,
 	a.visibility,
@@ -2185,6 +2206,7 @@ func scanActivityWithStatsRows(rows *sql.Rows) ([]ActivityWithStats, error) {
 			&item.Description,
 			&item.Distance,
 			&item.MovingTime,
+			&item.ElevationGain,
 			&item.AveragePower,
 			&item.AverageHeartRate,
 			&item.Visibility,
@@ -2268,7 +2290,7 @@ WHERE activity_id = ?
 
 func (s *Store) GetActivity(ctx context.Context, activityID int64) (Activity, error) {
 	row := s.db.QueryRowContext(ctx, `
-SELECT id, user_id, type, name, start_time, description, distance, moving_time, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, hidden_by_rule, photo_url, updated_at
+SELECT id, user_id, type, name, start_time, description, distance, moving_time, elevation_gain, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, hidden_by_rule, photo_url, updated_at
 FROM activities
 WHERE id = ?
 `, activityID)
@@ -2289,6 +2311,7 @@ WHERE id = ?
 		&activity.Description,
 		&activity.Distance,
 		&activity.MovingTime,
+		&activity.ElevationGain,
 		&activity.AveragePower,
 		&deviceWatts,
 		&powerSourceChecked,
@@ -2320,7 +2343,7 @@ func (s *Store) GetActivityForUser(ctx context.Context, userID, activityID int64
 		return Activity{}, errors.New("user id required")
 	}
 	row := s.db.QueryRowContext(ctx, `
-SELECT id, user_id, type, name, start_time, description, distance, moving_time, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, hidden_by_rule, photo_url, updated_at
+SELECT id, user_id, type, name, start_time, description, distance, moving_time, elevation_gain, average_power, device_watts, power_source_checked, athlete_count, average_heartrate, visibility, is_private, hide_from_home, hidden_by_rule, photo_url, updated_at
 FROM activities
 WHERE id = ? AND user_id = ?
 `, activityID, userID)
@@ -2341,6 +2364,7 @@ WHERE id = ? AND user_id = ?
 		&activity.Description,
 		&activity.Distance,
 		&activity.MovingTime,
+		&activity.ElevationGain,
 		&activity.AveragePower,
 		&deviceWatts,
 		&powerSourceChecked,

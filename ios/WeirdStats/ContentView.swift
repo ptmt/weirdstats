@@ -63,11 +63,17 @@ private struct ActivitiesView: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                             .padding(.vertical, 12)
                         }
-                        ForEach(model.activities) { activity in
-                            NavigationLink { ActivityDetailView(activityID: activity.id) } label: { ActivityCard(activity: activity) }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("activity-card-\(activity.id)")
-                            Divider()
+                        ForEach(DayGroup.make(model.activities)) { group in
+                            Section {
+                                ForEach(group.activities) { activity in
+                                    if activity.id != group.activities.first?.id { Divider() }
+                                    NavigationLink { ActivityDetailView(activityID: activity.id) } label: { ActivityCard(activity: activity) }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("activity-card-\(activity.id)")
+                                }
+                            } header: {
+                                DayHeader(title: group.title)
+                            }
                         }
                         if model.nextCursor != nil {
                             Button { Task { await model.loadMore() } } label: {
@@ -99,6 +105,24 @@ private struct ActivitiesView: View {
     }
 }
 
+private struct DayHeader: View {
+    let title: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.quiet)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("activity-day")
+            Divider()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 20)
+    }
+}
+
+/// The day is named by the list around the card, so the card does not repeat it.
 private struct ActivityCard: View {
     let activity: MobileActivity
 
@@ -115,7 +139,7 @@ private struct ActivityCard: View {
     }
 
     private var statusLine: String? {
-        // "Virtual ride" in the heading already explains a missing route.
+        // A virtual activity has no route to miss.
         let isVirtual = activity.type.lowercased().contains("virtual")
         let route = activity.coordinates.count < 2 && !isVirtual ? activity.routeMessage : nil
         let parts = [counts, route].compactMap { $0 }
@@ -129,8 +153,15 @@ private struct ActivityCard: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
 
         layout {
-            VStack(alignment: .leading, spacing: 12) {
-                ActivityHeading(activity: activity)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: activity.typeSymbol)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.quiet)
+                        .accessibilityLabel(activity.typeLabel)
+                    SectionHeading(title: activity.name)
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 4) {
                     ActivityMetrics(activity: activity)
                     if let fact = activity.highlight {

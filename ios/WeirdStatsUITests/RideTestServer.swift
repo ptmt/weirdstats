@@ -84,7 +84,7 @@ final class RideTestServer {
             ["lat": 52.503, "lon": 13.410], ["lat": 52.502, "lon": 13.405],
             ["lat": 52.500, "lon": 13.400]
         ] : []
-        return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": "2025-01-02T12:00:00Z", "distance": "1 km", "duration": "5m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "processing_status": id == 43 ? "maps_error" : "", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": Array(route.prefix(4))]]]
+        return ["id": id, "name": "Test ride \(id)", "type": "Ride", "type_label": "Ride", "start_time": id == 43 ? "2025-01-02T12:00:00Z" : ISO8601DateFormatter().string(from: Date()), "distance": "48.2 km", "duration": "1h 42m", "speed": "28.4 km/h", "power": "212 W", "climb": "540 m", "stop_count": 0, "light_stops": 0, "road_crossings": 0, "detected_fact_count": 1, "route": route, "route_status": id == 42 ? "available" : "no_gps", "processing_status": id == 43 ? "maps_error" : "", "facts_status": "available", "facts": [["id": "segment", "kind": "segment", "title": "Stored test segment", "summary": "Synthetic test evidence only", "path": Array(route.prefix(4))]]]
     }
     static func body(path: String, feedIDs: [Int] = [42, 43]) -> String {
         let object: [String: Any]

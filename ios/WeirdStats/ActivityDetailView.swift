@@ -29,7 +29,7 @@ struct ActivityDetailView: View {
                     }
                     if let detail = state.detail {
                         VStack(alignment: .leading, spacing: 12) {
-                            ActivityHeading(activity: detail.activity)
+                            ActivityHeading(activity: detail.activity, showsTime: true)
                             ActivityMetrics(activity: detail.activity)
                         }
                         VStack(alignment: .leading, spacing: 8) { routeSection(detail) }.id("route")
@@ -111,9 +111,10 @@ struct ActivityDetailView: View {
 
     private func metricsSection(_ detail: MobileActivityDetail) -> some View {
         VStack(spacing: 12) {
-            if let label = detail.paceLabel, let value = detail.paceValue { row(label, value + " " + (detail.paceUnit ?? "")) }
+            // Newer servers put speed and power in the heading instead.
+            if detail.activity.speed == nil, let label = detail.paceLabel, let value = detail.paceValue { row(label, value + " " + (detail.paceUnit ?? "")) }
             if let hr = detail.averageHeartRate { row("Average heart rate", "\(hr.formatted(.number.precision(.fractionLength(0)))) bpm") }
-            if let power = detail.averagePower { row("Average power", "\(power.formatted(.number.precision(.fractionLength(0)))) W") }
+            if detail.activity.power == nil, let power = detail.averagePower { row("Average power", "\(power.formatted(.number.precision(.fractionLength(0)))) W") }
         }
     }
 

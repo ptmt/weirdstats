@@ -211,6 +211,13 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertTrue(card.label.contains("Stored test segment"))
         XCTAssertFalse(card.label.contains("0 stops"))
+        for metric in ["28.4 km/h · 212 W", "48.2 km, 1h 42m, 540 m climbed"] {
+            XCTAssertTrue(card.label.contains(metric), "\(metric) missing from \(card.label)")
+        }
+        XCTAssertFalse(card.label.contains("2025"), "The day heading carries the date")
+        XCTAssertEqual(app.staticTexts.matching(identifier: "activity-day").firstMatch.label, "Today")
+        XCTAssertEqual(app.staticTexts.matching(identifier: "activity-day").count, 2)
+        save(app, "feed-days-and-metrics")
         XCTAssertFalse(app.staticTexts["Map details unavailable"].exists)
         app.tabBars.buttons["Profile"].tap()
         app.buttons["Sign Out"].tap()
@@ -297,7 +304,7 @@ final class NavigationTests: XCTestCase {
         if !accessibilityText {
             app.buttons["year-day-2025-01-02"].tap()
             app.buttons["selected-day-activities"].tap()
-            XCTAssertTrue(app.buttons["day-activity-42"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["day-activity-43"].waitForExistence(timeout: 5))
             save(app, "day-activities")
         }
         app.tabBars.buttons["Activities"].tap()

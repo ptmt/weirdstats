@@ -104,7 +104,7 @@ func (i *Ingestor) fetchAndUpsert(ctx context.Context, userID, activityID int64)
 		return err
 	}
 	row := storage.Activity{ID: activity.ID, UserID: userID, Type: activity.Type, Name: activity.Name,
-		StartTime: activity.StartDate, Description: activity.Description, Distance: activity.Distance, MovingTime: activity.MovingTime,
+		StartTime: activity.StartDate, Description: activity.Description, Distance: activity.Distance, MovingTime: activity.MovingTime, ElevationGain: activity.ElevationGain,
 		AveragePower: activity.AveragePower, DeviceWatts: activity.DeviceWatts, PowerSourceChecked: true, AthleteCount: activity.AthleteCount, AverageHeartRate: activity.AverageHeartRate, Visibility: activity.Visibility,
 		IsPrivate: activity.Private, HideFromHome: activity.HideFromHome, PhotoURL: activity.PhotoURL}
 	exists, err := i.Store.HasActivity(ctx, activityID)

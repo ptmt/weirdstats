@@ -199,6 +199,7 @@ type Activity struct {
 	Description      string
 	Distance         float64
 	MovingTime       int
+	ElevationGain    float64
 	AveragePower     float64
 	DeviceWatts      *bool
 	AthleteCount     int
@@ -216,6 +217,8 @@ type ActivitySummary struct {
 	Name      string
 	Type      string
 	StartDate time.Time
+	// Metres climbed; the list response carries it, so imports can backfill it.
+	ElevationGain float64
 }
 
 type StreamSet struct {
@@ -241,6 +244,7 @@ func (c *Client) GetActivity(ctx context.Context, id int64) (Activity, error) {
 		Description      string   `json:"description"`
 		Distance         float64  `json:"distance"`
 		MovingTime       int      `json:"moving_time"`
+		ElevationGain    float64  `json:"total_elevation_gain"`
 		AverageWatts     float64  `json:"average_watts"`
 		DeviceWatts      *bool    `json:"device_watts"`
 		AthleteCount     int      `json:"athlete_count"`
@@ -295,6 +299,7 @@ func (c *Client) GetActivity(ctx context.Context, id int64) (Activity, error) {
 		Description:      payload.Description,
 		Distance:         payload.Distance,
 		MovingTime:       payload.MovingTime,
+		ElevationGain:    payload.ElevationGain,
 		AveragePower:     payload.AverageWatts,
 		DeviceWatts:      payload.DeviceWatts,
 		AthleteCount:     payload.AthleteCount,
@@ -478,10 +483,11 @@ func (c *Client) ListActivities(ctx context.Context, after, before time.Time, pa
 	}
 
 	var payload []struct {
-		ID        int64  `json:"id"`
-		Name      string `json:"name"`
-		Type      string `json:"type"`
-		StartDate string `json:"start_date"`
+		ID            int64   `json:"id"`
+		Name          string  `json:"name"`
+		Type          string  `json:"type"`
+		StartDate     string  `json:"start_date"`
+		ElevationGain float64 `json:"total_elevation_gain"`
 	}
 
 	if err := c.getJSON(ctx, "/athlete/activities", params, &payload); err != nil {
@@ -495,10 +501,11 @@ func (c *Client) ListActivities(ctx context.Context, after, before time.Time, pa
 			return nil, fmt.Errorf("parse start_date: %w", err)
 		}
 		activities = append(activities, ActivitySummary{
-			ID:        p.ID,
-			Name:      p.Name,
-			Type:      p.Type,
-			StartDate: start,
+			ID:            p.ID,
+			Name:          p.Name,
+			Type:          p.Type,
+			StartDate:     start,
+			ElevationGain: p.ElevationGain,
 		})
 	}
 
